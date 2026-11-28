@@ -22,6 +22,10 @@
     <ProjectReference Include="..\..\src\Synect.Mcp\Synect.Mcp.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- DevTools is an executable and is not referenced; only its configuration rules are compiled in (DevConfigurationTests). -->
+    <Compile Include="..\..\src\Synect.DevTools\DevConfiguration.cs" Link="DevTools\DevConfiguration.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>

@@ -11,7 +11,8 @@ using Synect.Domain.Sync;
 using Synect.Infrastructure;
 using Synect.Infrastructure.Persistence;
 
-// Synect developer tools (local database only; connection strings come from user-secrets).
+// Synect developer tools (local database only; connection strings come from user-secrets, environment variables override them;
+// every command that changes a database first prints its host and database name to stderr).
 //   seed-demo [--tenants 3]                       demo clients loaded through the real sync services and fake adapters
 //   seed-load [--operations 200000] [--documents 30000]   load-test client (about 3 years of data)
 //   rebuild-totals --tenant <name|id>             full rebuild of analytics_counterparty_monthly
@@ -83,7 +84,7 @@ var command = args.FirstOrDefault() ?? "help";
 var options = CliArgs.Parse(args.Skip(1).ToArray());
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Development", Args = [] });
-builder.Configuration.AddUserSecrets<CliArgs>(optional: true);
+builder.Configuration.AddSecretsThenEnvironment(c => c.AddUserSecrets<CliArgs>(optional: true));
 builder.Logging.ClearProviders();
 builder.Logging.AddSimpleConsole(o => o.SingleLine = true);
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -120,6 +121,9 @@ var json = new JsonSerializerOptions
     Converters = { new JsonStringEnumConverter() },
     Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // console output only
 };
+
+if (DevConfiguration.ChangesDatabase(command, o => options.Get(o) is not null))
+    Console.Error.WriteLine(DevConfiguration.Targets(command, builder.Configuration));
 
 try
 {
