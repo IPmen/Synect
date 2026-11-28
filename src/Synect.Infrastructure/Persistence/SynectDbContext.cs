@@ -12,6 +12,7 @@ using Synect.Domain.Counterparties;
 using Synect.Domain.Edo;
 using Synect.Domain.Modules;
 using Synect.Domain.Raw;
+using Synect.Domain.Retail;
 using Synect.Domain.Reconciliation;
 using Synect.Domain.Sync;
 using Synect.Domain.Tenants;
@@ -76,6 +77,16 @@ public sealed class SynectDbContext(DbContextOptions<SynectDbContext> options, I
     public DbSet<IngestFreshness> IngestFreshness => Set<IngestFreshness>();
     public DbSet<IngestRemovedRow> IngestRemovedRows => Set<IngestRemovedRow>();
     public DbSet<OrganizationModule> OrganizationModules => Set<OrganizationModule>();
+    public DbSet<RetailBranch> RetailBranches => Set<RetailBranch>();
+    public DbSet<RetailItem> RetailItems => Set<RetailItem>();
+    public DbSet<RetailPrice> RetailPrices => Set<RetailPrice>();
+    public DbSet<RetailStock> RetailStock => Set<RetailStock>();
+    public DbSet<RetailSaleDocument> RetailSaleDocuments => Set<RetailSaleDocument>();
+    public DbSet<RetailSaleLine> RetailSaleLines => Set<RetailSaleLine>();
+    public DbSet<RetailSalesDaily> RetailSalesDaily => Set<RetailSalesDaily>();
+    public DbSet<RetailSalesDailyBranch> RetailSalesDailyBranch => Set<RetailSalesDailyBranch>();
+    public DbSet<RetailItemBranchState> RetailItemBranchState => Set<RetailItemBranchState>();
+    public DbSet<RetailLoadState> RetailLoadState => Set<RetailLoadState>();
 
     // Account tables (stage 6.5). The application role has no access to them (no grants, row-level security without a
     // policy); only the owner (DevTools administration) and the SECURITY DEFINER functions read them.
@@ -132,6 +143,16 @@ public sealed class SynectDbContext(DbContextOptions<SynectDbContext> options, I
         modelBuilder.Entity<IngestFreshness>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<IngestRemovedRow>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<OrganizationModule>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailBranch>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailItem>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailPrice>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailStock>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailSaleDocument>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailSaleLine>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailSalesDaily>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailSalesDailyBranch>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailItemBranchState>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<RetailLoadState>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

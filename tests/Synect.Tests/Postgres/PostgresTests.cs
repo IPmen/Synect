@@ -31,6 +31,9 @@ public class PostgresTests(PostgresFixture fixture) : IClassFixture<PostgresFixt
         "ingest_freshness", "ingest_removed_rows",
         // Module registry: modules enabled per organization.
         "organization_modules",
+        // Retail module v1 (pharmacies).
+        "retail_branches", "retail_items", "retail_prices", "retail_stock", "retail_sale_documents", "retail_sale_lines",
+        "retail_sales_daily", "retail_sales_daily_branch", "retail_item_branch_state", "retail_load_state",
     ];
 
     private void RequirePostgres() => Assert.SkipUnless(fixture.Available, PostgresFixture.SkipReason);

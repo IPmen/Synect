@@ -11,6 +11,7 @@ using Synect.Domain.Counterparties;
 using Synect.Domain.Edo;
 using Synect.Domain.Modules;
 using Synect.Domain.Raw;
+using Synect.Domain.Retail;
 using Synect.Domain.Reconciliation;
 using Synect.Domain.Sync;
 using Synect.Domain.Tenants;
@@ -71,6 +72,16 @@ public interface ISynectDbContext
     DbSet<IngestFreshness> IngestFreshness { get; }
     DbSet<IngestRemovedRow> IngestRemovedRows { get; }
     DbSet<OrganizationModule> OrganizationModules { get; }
+    DbSet<RetailBranch> RetailBranches { get; }
+    DbSet<RetailItem> RetailItems { get; }
+    DbSet<RetailPrice> RetailPrices { get; }
+    DbSet<RetailStock> RetailStock { get; }
+    DbSet<RetailSaleDocument> RetailSaleDocuments { get; }
+    DbSet<RetailSaleLine> RetailSaleLines { get; }
+    DbSet<RetailSalesDaily> RetailSalesDaily { get; }
+    DbSet<RetailSalesDailyBranch> RetailSalesDailyBranch { get; }
+    DbSet<RetailItemBranchState> RetailItemBranchState { get; }
+    DbSet<RetailLoadState> RetailLoadState { get; }
 
     DatabaseFacade Database { get; }
     ChangeTracker ChangeTracker { get; }

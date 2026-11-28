@@ -4099,3 +4099,607 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_branches (
+        id uuid NOT NULL,
+        tenant_id uuid NOT NULL,
+        name text NOT NULL,
+        code text NOT NULL,
+        address text,
+        is_active boolean NOT NULL,
+        connection_id uuid,
+        source_ref text,
+        timezone text,
+        created_at timestamp with time zone NOT NULL,
+        CONSTRAINT pk_retail_branches PRIMARY KEY (tenant_id, id),
+        CONSTRAINT fk_retail_branches_connections_tenant_id_connection_id FOREIGN KEY (tenant_id, connection_id) REFERENCES connections (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_branches_tenants_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_load_state (
+        tenant_id uuid NOT NULL,
+        connection_id uuid NOT NULL,
+        data_group text NOT NULL,
+        loaded_through_date date,
+        last_success_at timestamp with time zone,
+        last_attempt_at timestamp with time zone,
+        last_error_code text,
+        last_version text,
+        CONSTRAINT pk_retail_load_state PRIMARY KEY (tenant_id, connection_id, data_group),
+        CONSTRAINT fk_retail_load_state_connections_tenant_id_connection_id FOREIGN KEY (tenant_id, connection_id) REFERENCES connections (tenant_id, id) ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_items (
+        id uuid NOT NULL,
+        tenant_id uuid NOT NULL,
+        connection_id uuid NOT NULL,
+        source_id text NOT NULL,
+        branch_id uuid,
+        name text NOT NULL,
+        search_key text NOT NULL,
+        barcodes text[] NOT NULL,
+        manufacturer text,
+        form_norm text,
+        dosage_norm text,
+        pack_qty numeric(18,6),
+        unit text,
+        category text,
+        is_deleted boolean NOT NULL,
+        source_version text,
+        first_seen_at timestamp with time zone NOT NULL,
+        last_seen_at timestamp with time zone NOT NULL,
+        content_hash character(64),
+        CONSTRAINT pk_retail_items PRIMARY KEY (tenant_id, id),
+        CONSTRAINT fk_retail_items_connections_tenant_id_connection_id FOREIGN KEY (tenant_id, connection_id) REFERENCES connections (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_items_retail_branches_tenant_id_branch_id FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_sale_documents (
+        id uuid NOT NULL,
+        tenant_id uuid NOT NULL,
+        sale_date date NOT NULL,
+        connection_id uuid NOT NULL,
+        source_id text NOT NULL,
+        branch_id uuid NOT NULL,
+        sold_at timestamp with time zone NOT NULL,
+        doc_kind character varying(16) NOT NULL,
+        number text,
+        total_minor bigint NOT NULL,
+        currency character(3) NOT NULL,
+        is_deleted boolean NOT NULL,
+        source_version text,
+        CONSTRAINT pk_retail_sale_documents PRIMARY KEY (tenant_id, sale_date, id),
+        CONSTRAINT fk_retail_sale_documents_connections_tenant_id_connection_id FOREIGN KEY (tenant_id, connection_id) REFERENCES connections (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_sale_documents_retail_branches_tenant_id_branch_id FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_sale_lines (
+        id uuid NOT NULL,
+        tenant_id uuid NOT NULL,
+        sale_date date NOT NULL,
+        connection_id uuid NOT NULL,
+        source_line_id text NOT NULL,
+        branch_id uuid NOT NULL,
+        document_id uuid NOT NULL,
+        item_id uuid NOT NULL,
+        quantity numeric(18,6) NOT NULL,
+        price_minor bigint NOT NULL,
+        amount_minor bigint NOT NULL,
+        discount_minor bigint NOT NULL,
+        cost_minor bigint,
+        currency character(3) NOT NULL,
+        is_deleted boolean NOT NULL,
+        source_version text,
+        CONSTRAINT pk_retail_sale_lines PRIMARY KEY (tenant_id, sale_date, id),
+        CONSTRAINT fk_retail_sale_lines_connections_tenant_id_connection_id FOREIGN KEY (tenant_id, connection_id) REFERENCES connections (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_sale_lines_retail_branches_tenant_id_branch_id FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_sales_daily (
+        tenant_id uuid NOT NULL,
+        branch_id uuid NOT NULL,
+        sale_date date NOT NULL,
+        item_id uuid NOT NULL,
+        currency character(3) NOT NULL,
+        qty numeric(18,6) NOT NULL,
+        revenue_minor bigint NOT NULL,
+        cost_minor bigint,
+        returns_qty numeric(18,6) NOT NULL,
+        returns_minor bigint NOT NULL,
+        lines integer NOT NULL,
+        CONSTRAINT pk_retail_sales_daily PRIMARY KEY (tenant_id, branch_id, sale_date, item_id, currency),
+        CONSTRAINT fk_retail_sales_daily_retail_branches_tenant_id_branch_id FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_sales_daily_branch (
+        tenant_id uuid NOT NULL,
+        branch_id uuid NOT NULL,
+        sale_date date NOT NULL,
+        currency character(3) NOT NULL,
+        revenue_minor bigint NOT NULL,
+        receipts integer NOT NULL,
+        returns_minor bigint NOT NULL,
+        returns_receipts integer NOT NULL,
+        lines integer NOT NULL,
+        CONSTRAINT pk_retail_sales_daily_branch PRIMARY KEY (tenant_id, branch_id, sale_date, currency),
+        CONSTRAINT fk_retail_sales_daily_branch_retail_branches_tenant_id_branch_ FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_item_branch_state (
+        tenant_id uuid NOT NULL,
+        branch_id uuid NOT NULL,
+        item_id uuid NOT NULL,
+        last_sale_date date,
+        qty_30d numeric(18,6) NOT NULL,
+        qty_90d numeric(18,6) NOT NULL,
+        revenue_30d_minor bigint NOT NULL,
+        currency character(3),
+        stock_qty numeric(18,6),
+        days_cover numeric(12,2),
+        CONSTRAINT pk_retail_item_branch_state PRIMARY KEY (tenant_id, branch_id, item_id),
+        CONSTRAINT fk_retail_item_branch_state_retail_branches_tenant_id_branch_id FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_item_branch_state_retail_items_tenant_id_item_id FOREIGN KEY (tenant_id, item_id) REFERENCES retail_items (tenant_id, id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_prices (
+        tenant_id uuid NOT NULL,
+        connection_id uuid NOT NULL,
+        branch_id uuid NOT NULL,
+        item_id uuid NOT NULL,
+        valid_from timestamp with time zone NOT NULL,
+        valid_to timestamp with time zone,
+        price_minor bigint NOT NULL,
+        currency character(3) NOT NULL,
+        CONSTRAINT pk_retail_prices PRIMARY KEY (tenant_id, connection_id, branch_id, item_id, valid_from),
+        CONSTRAINT fk_retail_prices_connections_tenant_id_connection_id FOREIGN KEY (tenant_id, connection_id) REFERENCES connections (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_prices_retail_branches_tenant_id_branch_id FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_prices_retail_items_tenant_id_item_id FOREIGN KEY (tenant_id, item_id) REFERENCES retail_items (tenant_id, id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE TABLE retail_stock (
+        tenant_id uuid NOT NULL,
+        connection_id uuid NOT NULL,
+        branch_id uuid NOT NULL,
+        item_id uuid NOT NULL,
+        quantity numeric(18,6) NOT NULL,
+        cost_minor bigint,
+        currency character(3),
+        as_of timestamp with time zone NOT NULL,
+        loaded_at timestamp with time zone NOT NULL,
+        CONSTRAINT pk_retail_stock PRIMARY KEY (tenant_id, connection_id, branch_id, item_id),
+        CONSTRAINT fk_retail_stock_connections_tenant_id_connection_id FOREIGN KEY (tenant_id, connection_id) REFERENCES connections (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_stock_retail_branches_tenant_id_branch_id FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT,
+        CONSTRAINT fk_retail_stock_retail_items_tenant_id_item_id FOREIGN KEY (tenant_id, item_id) REFERENCES retail_items (tenant_id, id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE UNIQUE INDEX ux_retail_branches_code ON retail_branches (tenant_id, code);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE UNIQUE INDEX ux_retail_branches_source_ref ON retail_branches (tenant_id, connection_id, source_ref) WHERE source_ref IS NOT NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE INDEX ix_retail_item_branch_state_tenant_id_item_id ON retail_item_branch_state (tenant_id, item_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE INDEX ix_retail_items_tenant_id_branch_id ON retail_items (tenant_id, branch_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE UNIQUE INDEX ux_retail_items_source ON retail_items (tenant_id, connection_id, source_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE INDEX ix_retail_prices_tenant_id_branch_id ON retail_prices (tenant_id, branch_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE INDEX ix_retail_prices_tenant_id_item_id ON retail_prices (tenant_id, item_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE INDEX ix_retail_sale_documents_tenant_id_branch_id_sale_date ON retail_sale_documents (tenant_id, branch_id, sale_date);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE UNIQUE INDEX ux_retail_sale_documents_source ON retail_sale_documents (tenant_id, connection_id, source_id, sale_date);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE INDEX ix_retail_sale_lines_tenant_id_branch_id_sale_date ON retail_sale_lines (tenant_id, branch_id, sale_date);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE UNIQUE INDEX ux_retail_sale_lines_source ON retail_sale_lines (tenant_id, connection_id, source_line_id, sale_date);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE INDEX ix_retail_stock_tenant_id_branch_id ON retail_stock (tenant_id, branch_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE INDEX ix_retail_stock_tenant_id_item_id ON retail_stock (tenant_id, item_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_prices ADD CONSTRAINT ck_retail_prices_currency CHECK (currency ~ '^[A-Z]{3}$');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_stock ADD CONSTRAINT ck_retail_stock_currency CHECK (currency ~ '^[A-Z]{3}$');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sale_documents ADD CONSTRAINT ck_retail_sale_documents_currency CHECK (currency ~ '^[A-Z]{3}$');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sale_lines ADD CONSTRAINT ck_retail_sale_lines_currency CHECK (currency ~ '^[A-Z]{3}$');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sales_daily ADD CONSTRAINT ck_retail_sales_daily_currency CHECK (currency ~ '^[A-Z]{3}$');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sales_daily_branch ADD CONSTRAINT ck_retail_sales_daily_branch_currency CHECK (currency ~ '^[A-Z]{3}$');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_item_branch_state ADD CONSTRAINT ck_retail_item_branch_state_currency CHECK (currency ~ '^[A-Z]{3}$');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sale_documents ADD CONSTRAINT ck_retail_sale_documents_doc_kind CHECK (doc_kind IN ('Sale', 'Return', 'Storno'));
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_prices ADD CONSTRAINT ck_retail_prices_valid_to CHECK (valid_to IS NULL OR valid_to > valid_from);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_stock ADD CONSTRAINT ck_retail_stock_cost_currency CHECK (cost_minor IS NULL OR currency IS NOT NULL);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_branches ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_branches FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_branches USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_items ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_items FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_items USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_prices ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_prices FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_prices USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_stock ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_stock FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_stock USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sale_documents ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sale_documents FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_sale_documents USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sale_lines ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sale_lines FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_sale_lines USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sales_daily ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sales_daily FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_sales_daily USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sales_daily_branch ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_sales_daily_branch FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_sales_daily_branch USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_item_branch_state ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_item_branch_state FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_item_branch_state USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_load_state ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    ALTER TABLE retail_load_state FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    CREATE POLICY tenant_isolation ON retail_load_state USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128180241_RetailTablesV1') THEN
+    INSERT INTO __ef_migrations_history (migration_id, product_version)
+    VALUES ('20261128180241_RetailTablesV1', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
