@@ -10,6 +10,7 @@ using Synect.Application.Freshness;
 using Synect.Application.Queue;
 using Synect.Application.Reconciliation;
 using Synect.Application.Resilience;
+using Synect.Application.Retail;
 using Synect.Application.Secrets;
 using Synect.Application.Statements;
 using Synect.Application.Sync;
@@ -75,6 +76,9 @@ public static class DependencyInjection
         // Optional modules per organization (organization_modules); the modules themselves are added by the host.
         services.AddScoped<Modules.ModuleAccess>();
         services.AddScoped<Modules.OrganizationModuleService>();
+
+        // Retail module: writer, connections, CSV import (no tools, no queue: retail connections are push).
+        services.AddSynectRetail();
 
         // Accounts (stage 6.5): several organizations per accounting company, always one tenant scope at a time.
         services.AddOptions<Accounts.AccountsOptions>();

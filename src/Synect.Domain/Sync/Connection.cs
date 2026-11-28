@@ -18,6 +18,13 @@ public enum AdapterKind
     /// only when a file is imported; freshness is the time of the last import.
     /// </summary>
     File = 4,
+
+    /// <summary>
+    /// Retail module (pharmacies, shops): cash register / shop software data written by the retail writer (file import now,
+    /// a separate loading service later). Never planned or queued (push, see <see cref="ConnectionKinds.TransportOf"/>);
+    /// the source codes are in Synect.Domain.Retail.RetailSources.
+    /// </summary>
+    Retail = 5,
 }
 
 public enum ConnectionStatus
@@ -186,6 +193,7 @@ public static class ConnectionKinds
     public const string FileImport = "file_import";
     public const string Bank = "bank";
     public const string Edo = "edo";
+    public const string Retail = "retail";
 
     /// <summary>
     /// The accounting kinds: their connections feed the accounting tools (data_freshness and its notes, the portfolio and
@@ -228,12 +236,19 @@ public static class ConnectionKinds
             Connection.Accounting1CSourceCode => "1C",
             Connection.OneCFreshODataSourceCode => "1C:Fresh",
             Connection.FileImportSourceCode => "File import",
+            Synect.Domain.Retail.RetailSources.CsvImport => "CSV import",
+            Synect.Domain.Retail.RetailSources.DemoPharmacy => "Demo pharmacy",
+            Synect.Domain.Retail.RetailSources.DemoGrocery => "Demo grocery",
+            Synect.Domain.Retail.RetailSources.Fom => "FOM",
             _ => code,
         };
     }
 
-    /// <summary>The 1C extension and file imports push data to Synect; everything else is loaded by Synect.</summary>
-    public static string TransportOf(string kind) => kind is OneCExtension or FileImport ? TransportPush : TransportPull;
+    /// <summary>
+    /// The 1C extension, file imports and retail connections push data to Synect (they are never queued: a refresh on
+    /// request is refused as not loadable); everything else is loaded by Synect.
+    /// </summary>
+    public static string TransportOf(string kind) => kind is OneCExtension or FileImport or Retail ? TransportPush : TransportPull;
 
     /// <summary>A string property of the settings JSON object, or null (malformed settings count as empty).</summary>
     public static string? ReadSetting(string? settingsJson, string name)

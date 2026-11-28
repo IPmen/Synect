@@ -1,0 +1,235 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using ModelContextProtocol.Client;
+using Synect.Application.Access;
+using Synect.Application.Attention;
+using Synect.Application.Ingest;
+using Synect.Application.Retail;
+using Synect.Domain.Access;
+using Synect.Domain.Retail;
+using Synect.Domain.Sync;
+using Synect.Infrastructure.Accounts;
+using Synect.Mcp.Modules;
+using Synect.Tests.Attention;
+using Synect.Tests.Infrastructure;
+using Synect.Tests.Mcp;
+using Synect.Tests.Postgres;
+
+namespace Synect.Tests.Retail;
+
+/// <summary>
+/// An organization with a bank, Didox and 1C, called through the real Api (MCP over HTTP, the Api on the test clock), before
+/// and after a retail connection with a load is added: the accounting tools answer exactly the same, attention creates nothing
+/// for the retail connection, and no rule or reconciliation runs after a retail load.
+/// </summary>
+public sealed class RetailIsolationFixture : IAsyncLifetime
+{
+    private readonly PostgresFixture _pg = new();
+    private readonly string _keysPath = Path.Combine(Path.GetTempPath(), "synect-test-keys-" + Guid.NewGuid().ToString("N"));
+    private readonly List<WebApplicationFactory<Program>> _factories = [];
+
+    public bool Available => _pg.Available;
+    public TestHost Host => _pg.Host;
+    public Guid Tenant { get; private set; }
+    public string Tin => "306666661";
+    public Guid Bank { get; private set; }
+    public Guid Edo { get; private set; }
+    public CreatedApiKey Key { get; private set; } = null!;
+    public WebApplicationFactory<Program> Api { get; private set; } = null!;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _pg.InitializeAsync();
+        if (!_pg.Available) return;
+        var admin = AccountAdmin.Create(_pg.AdminDbConnectionString, Host.Time);
+        await using (admin.Db)
+        {
+            var account = (await admin.CreateAccountAsync("Isolation")).Id;
+            Tenant = (await admin.AddOrganizationAsync(account, "Бухгалтерия и аптека", Tin, createTenant: true)).Organization.TenantId;
+            Key = (await admin.CreateAccountKeyAsync(account, [ApiKey.ScopeRead, ApiKey.ScopeSyncRequest], "isolation")).Key;
+        }
+        Bank = await Host.CreateConnectionAsync(Tenant, AdapterKind.Bank);
+        Edo = await Host.CreateConnectionAsync(Tenant, AdapterKind.Edo);
+        await Host.SyncBankAsync(Tenant, Bank);
+        await Host.SyncEdoAsync(Tenant, Edo);
+        await Host.InTenantAsync(Tenant, sp => sp.GetRequiredService<IngestKeyService>().CreateAsync("1c", CancellationToken.None));
+        Api = CreateApi();
+    }
+
+    public WebApplicationFactory<Program> CreateApi(Action<IServiceCollection>? configure = null)
+    {
+        var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Testing");
+            b.UseSetting("ConnectionStrings:Synect", _pg.AppConnectionString);
+            b.UseSetting("Secrets:KeysPath", _keysPath);
+            b.UseSetting("Mcp:RateLimit:RequestsPerMinutePerKey", "10000");
+            b.UseSetting("Mcp:HttpRateLimit:RequestsPerMinutePerKey", "100000");
+            b.UseSetting("Mcp:HttpRateLimit:RequestsPerMinutePerIp", "100000");
+            b.UseSetting("Analytics:QueryTimeout", TestHost.TestQueryTimeout.ToString());
+            b.UseSetting("Mcp:CallTimeout", "00:00:30");
+            // The Api on the clock of the test data, so that answers do not depend on when they are asked.
+            b.ConfigureTestServices(services =>
+            {
+                services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Host.Time));
+                configure?.Invoke(services);
+            });
+        });
+        _factories.Add(factory);
+        return factory;
+    }
+
+    public async Task<McpClient> ClientAsync(WebApplicationFactory<Program>? api = null)
+    {
+        var http = (api ?? Api).CreateClient();
+        var transport = new HttpClientTransport(new HttpClientTransportOptions
+        {
+            Endpoint = new Uri(http.BaseAddress!, "/mcp"),
+            TransportMode = HttpTransportMode.StreamableHttp,
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + Key.Key },
+        }, http, null, true);
+        return await McpClient.CreateAsync(transport);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var f in _factories) await f.DisposeAsync();
+        await _pg.DisposeAsync();
+        try { if (Directory.Exists(_keysPath)) Directory.Delete(_keysPath, recursive: true); } catch (IOException) { }
+    }
+}
+
+public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixture<RetailIsolationFixture>
+{
+    /// <summary>Accounting tools compared before and after; request_data_refresh is compared by its connections (it queues jobs).</summary>
+    private static readonly string[] Tools = ["get_data_freshness", "get_connections_overview", "get_portfolio_overview", "list_organizations", "get_attention_items", "get_attention_summary"];
+
+    private async Task<Dictionary<string, string>> AnswersAsync(McpClient client)
+    {
+        var answers = new Dictionary<string, string>();
+        foreach (var tool in Tools)
+        {
+            object args = tool is "get_portfolio_overview" or "get_connections_overview" or "list_organizations" ? new { } : new { organization = f.Tin };
+            var (body, _) = await McpFixture.CallAsync(client, tool, args);
+            answers[tool] = Normalize(body);
+        }
+        return answers;
+    }
+
+    /// <summary>The answer without what differs between any two calls (call ids and timings), nothing else.</summary>
+    private static string Normalize(JsonElement body)
+    {
+        var node = JsonNode.Parse(body.GetRawText())!;
+        Strip(node);
+        return node.ToJsonString();
+
+        static void Strip(JsonNode? n)
+        {
+            switch (n)
+            {
+                case JsonObject o:
+                    foreach (var key in o.Select(p => p.Key).Where(k => k is "elapsed_ms" or "call_id" or "request_id").ToList()) o.Remove(key);
+                    foreach (var (_, v) in o.ToList()) Strip(v);
+                    break;
+                case JsonArray a:
+                    foreach (var v in a) Strip(v);
+                    break;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Accounting_tools_answer_the_same_with_a_retail_connection_and_its_load()
+    {
+        Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
+        await f.Host.EvaluateAsync(f.Tenant);
+        await using var client = await f.ClientAsync();
+        // A first round shows the "new attention items" note once (it is shown once per key); the second is the stable state.
+        await AnswersAsync(client);
+        var before = await AnswersAsync(client);
+        var refreshBefore = await RefreshConnectionsAsync(client);
+
+        var retail = await f.Host.InTenantAsync(f.Tenant, sp => sp.GetRequiredService<RetailConnectionService>()
+            .CreateConnectionAsync(RetailSources.CsvImport, "Аптека (CSV)", true, "test", CancellationToken.None));
+        var load = await f.Host.InTenantAsync(f.Tenant, sp => sp.GetRequiredService<RetailWriter>().WriteAsync(new RetailPackage
+        {
+            ConnectionId = retail.ConnectionId,
+            Branches = [new RetailBranchInput("A1", "Аптека")],
+            Items = [new RetailItemInput("i1", "Парацетамол")],
+            // A rejected price: the retail load is incomplete, which must not reach the accountant either.
+            Prices = [new RetailPriceInput("A1", "unknown", 1_00, "UZS", f.Host.Time.GetUtcNow())],
+        }, CancellationToken.None));
+        Assert.False(load.IsComplete);
+        var evaluation = await f.Host.EvaluateAsync(f.Tenant);
+        var after = await AnswersAsync(client);
+        var refreshAfter = await RefreshConnectionsAsync(client);
+
+        foreach (var tool in Tools) Assert.True(before[tool] == after[tool], $"{tool} changed:\nbefore {before[tool]}\nafter  {after[tool]}");
+        Assert.Equal(refreshBefore, refreshAfter);
+        Assert.DoesNotContain(retail.ConnectionId.ToString(), string.Concat(after.Values), StringComparison.Ordinal);
+        Assert.Equal(0, evaluation.Created);
+        Assert.Empty(await f.Host.QueryAsync(f.Tenant, db => db.AttentionItems.Where(i => i.DedupKey.Contains(retail.ConnectionId.ToString())).ToListAsync()));
+    }
+
+    private static async Task<List<string>> RefreshConnectionsAsync(McpClient client)
+    {
+        var (body, _) = await McpFixture.CallAsync(client, "request_data_refresh", new { source = "all" });
+        return body.GetProperty("data").GetProperty("requests").EnumerateArray().Select(r => r.GetProperty("connection_id").GetString()!).Order(StringComparer.Ordinal).ToList();
+    }
+
+    [Fact]
+    public async Task After_a_retail_load_the_trigger_runs_no_rule_and_no_reconciliation()
+    {
+        Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
+        var runsBefore = await f.Host.CountAsync(f.Tenant, db => db.ReconciliationRuns);
+        var itemsBefore = await f.Host.CountAsync(f.Tenant, db => db.AttentionItems);
+
+        foreach (var succeeded in new[] { true, false })
+            Assert.Null(await f.Host.InTenantAsync(f.Tenant, sp => sp.GetRequiredService<AttentionTrigger>().AfterLoadAsync(AdapterKind.Retail, succeeded, CancellationToken.None)));
+
+        Assert.Equal(runsBefore, await f.Host.CountAsync(f.Tenant, db => db.ReconciliationRuns));
+        Assert.Equal(itemsBefore, await f.Host.CountAsync(f.Tenant, db => db.AttentionItems));
+    }
+
+    [Fact]
+    public async Task The_real_program_registers_the_retail_module_and_its_catalog_needs_no_database_for_tools_list()
+    {
+        Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
+        var counter = new CountingResolver();
+        var api = f.CreateApi(services => services.Replace(ServiceDescriptor.Scoped<Synect.Application.Modules.IKeyModuleResolver>(sp =>
+        {
+            counter.Inner = ActivatorUtilities.CreateInstance<Synect.Infrastructure.Access.PostgresKeyModuleResolver>(sp);
+            return counter;
+        })));
+        var catalog = api.Services.GetRequiredService<ModuleCatalog>();
+        Assert.Contains(catalog.Modules, m => m.Code == RetailModule.ModuleCode);
+        Assert.Equal(RetailModule.ModuleCode, catalog.ModuleFor(AdapterKind.Retail));
+        Assert.False(catalog.HasTools);
+
+        await using var client = await f.ClientAsync(api);
+        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(57, tools.Count);
+        // A module without tools: tools/list and tool calls make no module query (synect_key_modules).
+        Assert.Equal(0, counter.Calls);
+        await McpFixture.CallAsync(client, "get_data_freshness", new { organization = f.Tin });
+        Assert.Equal(0, counter.Calls);
+    }
+
+    private sealed class CountingResolver : Synect.Application.Modules.IKeyModuleResolver
+    {
+        public Synect.Application.Modules.IKeyModuleResolver Inner { get; set; } = null!;
+        public int Calls;
+
+        public Task<IReadOnlySet<string>> EnabledModulesAsync(byte[] keyHash, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            return Inner.EnabledModulesAsync(keyHash, ct);
+        }
+    }
+}

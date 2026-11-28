@@ -64,7 +64,9 @@ public sealed class SyncRequestService(
                 return new SyncRequestResult(SyncRequestStatus.NotLoadable,
                     Reason: connection.IsOneC
                         ? "Data of this connection is sent by the 1C extension; use «Отправить сейчас» in 1C to refresh it."
-                        : "Data of this connection comes from imported bank statement files; import a newer statement to refresh it.");
+                        : connection.AdapterKind == AdapterKind.File
+                            ? "Data of this connection comes from imported bank statement files; import a newer statement to refresh it."
+                            : "On-demand refresh is not supported for this kind of source (обновление по запросу для этого вида источника не поддерживается); its data arrives on its own schedule or by import.");
             if (connection.Status != ConnectionStatus.Active)
                 return new SyncRequestResult(SyncRequestStatus.ConnectionNotActive, Reason: connection.StatusReason);
 

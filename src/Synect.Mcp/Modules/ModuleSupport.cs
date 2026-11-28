@@ -162,7 +162,7 @@ public static class ModuleGate
 /// </summary>
 public static class SynectModules
 {
-    public static IReadOnlyList<ISynectModule> BuiltIn() => [];
+    public static IReadOnlyList<ISynectModule> BuiltIn() => [new Synect.Application.Retail.RetailModule()];
 
     public static IServiceCollection AddSynectBuiltInModules(this IServiceCollection services)
     {
