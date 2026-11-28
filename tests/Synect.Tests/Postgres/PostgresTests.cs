@@ -29,6 +29,8 @@ public class PostgresTests(PostgresFixture fixture) : IClassFixture<PostgresFixt
         // Stage 8a, catalog part: catalog of the Mailo bot, freshness per data group, journal of removed rows.
         "catalog_items", "catalog_categories", "catalog_price_types", "catalog_prices", "catalog_warehouses", "catalog_stock",
         "ingest_freshness", "ingest_removed_rows",
+        // Module registry: modules enabled per organization.
+        "organization_modules",
     ];
 
     private void RequirePostgres() => Assert.SkipUnless(fixture.Available, PostgresFixture.SkipReason);

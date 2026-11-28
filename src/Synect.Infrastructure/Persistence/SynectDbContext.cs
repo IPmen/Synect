@@ -10,6 +10,7 @@ using Synect.Domain.Banking;
 using Synect.Domain.Common;
 using Synect.Domain.Counterparties;
 using Synect.Domain.Edo;
+using Synect.Domain.Modules;
 using Synect.Domain.Raw;
 using Synect.Domain.Reconciliation;
 using Synect.Domain.Sync;
@@ -74,6 +75,7 @@ public sealed class SynectDbContext(DbContextOptions<SynectDbContext> options, I
     public DbSet<CatalogStock> CatalogStock => Set<CatalogStock>();
     public DbSet<IngestFreshness> IngestFreshness => Set<IngestFreshness>();
     public DbSet<IngestRemovedRow> IngestRemovedRows => Set<IngestRemovedRow>();
+    public DbSet<OrganizationModule> OrganizationModules => Set<OrganizationModule>();
 
     // Account tables (stage 6.5). The application role has no access to them (no grants, row-level security without a
     // policy); only the owner (DevTools administration) and the SECURITY DEFINER functions read them.
@@ -129,6 +131,7 @@ public sealed class SynectDbContext(DbContextOptions<SynectDbContext> options, I
         modelBuilder.Entity<CatalogStock>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<IngestFreshness>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
         modelBuilder.Entity<IngestRemovedRow>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
+        modelBuilder.Entity<OrganizationModule>().HasQueryFilter(e => e.TenantId == CurrentTenantId);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<ISynectDbContext>(sp => sp.GetRequiredService<SynectDbContext>());
         services.AddScoped<SchemaCompatibility>();
         services.AddScoped<IApiKeyResolver, PostgresApiKeyResolver>();
+        services.AddScoped<Synect.Application.Modules.IKeyModuleResolver, PostgresKeyModuleResolver>();
         services.AddSingleton<IAccountToolAuditWriter, PostgresAccountToolAuditWriter>();
         services.AddScoped<Synect.Application.Ingest.IIngestKeyResolver, PostgresIngestKeyResolver>();
 

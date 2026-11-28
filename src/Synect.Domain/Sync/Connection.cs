@@ -187,6 +187,17 @@ public static class ConnectionKinds
     public const string Bank = "bank";
     public const string Edo = "edo";
 
+    /// <summary>
+    /// The accounting kinds: their connections feed the accounting tools (data_freshness and its notes, the portfolio and
+    /// connection overviews, request_data_refresh), the attention rules and the reconciliation. Listed explicitly; any other
+    /// kind is NOT accounting by default and belongs to exactly one module (ISynectModule.AdapterKinds), which looks after its
+    /// own freshness and rules. Guarded by ConnectionKindGuardTests.
+    /// </summary>
+    public static readonly IReadOnlyList<AdapterKind> AccountingKinds = [AdapterKind.Bank, AdapterKind.Edo, AdapterKind.Accounting1C, AdapterKind.File];
+
+    /// <summary>True for the accounting kinds (<see cref="AccountingKinds"/>); false for every module kind.</summary>
+    public static bool IsAccounting(AdapterKind kind) => AccountingKinds.Contains(kind);
+
     public const string TransportPush = "push";
     public const string TransportPull = "pull";
 

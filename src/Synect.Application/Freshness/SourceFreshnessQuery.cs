@@ -40,7 +40,10 @@ public sealed record SourceFreshness(
 
 public interface ISourceFreshnessQuery
 {
-    /// <summary>Freshness of every connection of the tenant. Must be called in that tenant's context.</summary>
+    /// <summary>
+    /// Freshness of every ACCOUNTING connection of the tenant (ConnectionKinds.IsAccounting): connections of modules are not
+    /// accounting sources and never appear in data_freshness or its notes. Must be called in that tenant's context.
+    /// </summary>
     Task<IReadOnlyList<SourceFreshness>> GetAsync(Guid tenantId, CancellationToken ct);
 }
 
@@ -58,7 +61,8 @@ public sealed class SourceFreshnessQuery(ISynectDbContext db, ITenantContext ten
 
         return db.InTransactionAsync<IReadOnlyList<SourceFreshness>>(async token =>
         {
-            var connections = await db.Connections.AsNoTracking().OrderBy(c => c.Name).ToListAsync(token);
+            var connections = (await db.Connections.AsNoTracking().OrderBy(c => c.Name).ToListAsync(token))
+                .Where(c => ConnectionKinds.IsAccounting(c.AdapterKind)).ToList();
             var groups = connections.Any(c => c.AdapterKind == AdapterKind.Accounting1C)
                 ? await db.IngestFreshness.AsNoTracking().ToListAsync(token)
                 : [];

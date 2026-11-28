@@ -56,7 +56,7 @@ public static class ToolCallFilter
         Exception? failure = null;
         try
         {
-            var scope = RequiredScope(tool);
+            var scope = services.GetService<Modules.ModuleCatalog>()?.ScopeOf(tool) ?? RequiredScope(tool);
             if (!SynectClaims.HasScope(context.User, scope))
             {
                 result = runner.Error(tool, ToolGroup.None, null, ToolErrorCodes.Forbidden,
@@ -82,6 +82,13 @@ public static class ToolCallFilter
             {
                 // Several organizations: the tool reads each in its own scope (OrganizationFanOut); this scope has no tenant.
                 caller.Organizations = resolution.Many;
+            }
+
+            // A tool of a module: refused when the module is not enabled for the organization (the journal is written below).
+            if (await Modules.ModuleGate.RefusalAsync(services, tool, caller, cancellationToken) is { } moduleRefusal)
+            {
+                result = moduleRefusal;
+                return result;
             }
 
             if (services.GetRequiredService<ToolCallGate>().TryEnter(id.ApiKeyId, caller.Organization?.TenantId, id.AccountId, out var rejection) is { } lease)

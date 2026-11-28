@@ -38,6 +38,9 @@ public sealed class AttentionTrigger(
 {
     public Task<AttentionEvaluation?> AfterLoadAsync(AdapterKind kind, bool succeeded, CancellationToken ct)
     {
+        // A module's connection (not an accounting kind): no bank, Didox, reconciliation or connection rules; the module
+        // looks after its own rules.
+        if (!ConnectionKinds.IsAccounting(kind)) return Task.FromResult<AttentionEvaluation?>(null);
         if (!succeeded) return RunAsync([AttentionCategory.Connection], ct);
         // 1C (OData) loads: only the connection rules; no rule reads 1C data yet.
         if (kind == AdapterKind.Accounting1C) return RunAsync([AttentionCategory.Connection], ct);

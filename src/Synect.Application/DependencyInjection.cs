@@ -72,6 +72,10 @@ public static class DependencyInjection
         // Client API keys and the tool call journal (MCP).
         services.AddScoped<ApiKeyService>();
 
+        // Optional modules per organization (organization_modules); the modules themselves are added by the host.
+        services.AddScoped<Modules.ModuleAccess>();
+        services.AddScoped<Modules.OrganizationModuleService>();
+
         // Accounts (stage 6.5): several organizations per accounting company, always one tenant scope at a time.
         services.AddOptions<Accounts.AccountsOptions>();
         services.AddSingleton<Accounts.OrganizationFanOut>();

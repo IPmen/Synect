@@ -3,6 +3,7 @@ using Synect.Api.Hosting;
 using Synect.Api.Ingest;
 using Synect.Infrastructure;
 using Synect.Mcp.Hosting;
+using Synect.Mcp.Modules;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,6 +19,8 @@ builder.Services.Configure<HostOptions>(o =>
 builder.Services.AddSynectInfrastructure(builder.Configuration);
 builder.Services.AddODataEnvironment(builder.Environment.IsEnvironment("Development"));
 builder.Services.AddSynectMcp(builder.Configuration);
+// Optional modules built into Synect (organization_modules decides per organization); see SynectModules.
+builder.Services.AddSynectBuiltInModules();
 // Receiver of the 1C extension (stage 8a): its own ingest keys, never MCP keys.
 builder.Services.AddSynectIngest();
 builder.Services.AddSynectReadiness(builder.Configuration);

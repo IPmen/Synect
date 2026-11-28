@@ -172,7 +172,8 @@ internal static class AttentionRuleSet
 
     private static async Task<List<Finding>> NeedsAttentionAsync(RuleContext c, CancellationToken ct)
     {
-        var rows = await c.Db.Connections.AsNoTracking().Where(x => x.Status == ConnectionStatus.NeedsAttention).OrderBy(x => x.Id).ToListAsync(ct);
+        var rows = (await c.Db.Connections.AsNoTracking().Where(x => x.Status == ConnectionStatus.NeedsAttention).OrderBy(x => x.Id).ToListAsync(ct))
+            .Where(x => ConnectionKinds.IsAccounting(x.AdapterKind)).ToList();
         return rows.Select(x => new Finding(x.Id.ToString(), "connection", x.Id.ToString(), ConnectionEntry(x))).ToList();
     }
 
@@ -181,7 +182,8 @@ internal static class AttentionRuleSet
     {
         // File import connections get data only when someone imports a statement: their own, longer threshold.
         TimeSpan Threshold(Connection x) => x.AdapterKind == AdapterKind.File ? c.Options.FileStaleAfter : c.Options.StaleAfter;
-        var rows = await c.Db.Connections.AsNoTracking().Where(x => x.Status == ConnectionStatus.Active).OrderBy(x => x.Id).ToListAsync(ct);
+        var rows = (await c.Db.Connections.AsNoTracking().Where(x => x.Status == ConnectionStatus.Active).OrderBy(x => x.Id).ToListAsync(ct))
+            .Where(x => ConnectionKinds.IsAccounting(x.AdapterKind)).ToList();
         // The 1C extension pushes its data: its staleness is reported by the freshness query only. 1C:Fresh over OData is
         // loaded by Synect like a bank or Didox and is checked the same way.
         return rows.Where(x => (x.AdapterKind != AdapterKind.Accounting1C || x.IsOneCOData) && (x.LastSuccessfulSyncAt ?? x.CreatedAt) < c.Now - Threshold(x))
@@ -239,7 +241,8 @@ internal static class AttentionRuleSet
     /// </summary>
     private static async Task<List<Finding>> IncompleteAsync(RuleContext c, CancellationToken ct)
     {
-        var connections = await c.Db.Connections.AsNoTracking().Where(x => x.Status == ConnectionStatus.Active).OrderBy(x => x.Id).ToListAsync(ct);
+        var connections = (await c.Db.Connections.AsNoTracking().Where(x => x.Status == ConnectionStatus.Active).OrderBy(x => x.Id).ToListAsync(ct))
+            .Where(x => ConnectionKinds.IsAccounting(x.AdapterKind)).ToList();
         var result = new List<Finding>();
         // File imports store closed days only, so they are checked like bank connections.
         var bank = connections.Where(x => x.AdapterKind is AdapterKind.Bank or AdapterKind.File).Select(x => x.Id).ToList();

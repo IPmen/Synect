@@ -72,7 +72,9 @@ public sealed class PortfolioQueries(AnalyticsContext ctx, IOptions<AccountsOpti
         {
             var t = ctx.TenantId;
             var now = time.GetUtcNow();
-            var connections = await ctx.Db.Connections.AsNoTracking().OrderBy(c => c.Name).ToListAsync(token);
+            // Accounting connections only: connections of modules (e.g. retail) are not shown to the accountant.
+            var connections = (await ctx.Db.Connections.AsNoTracking().OrderBy(c => c.Name).ToListAsync(token))
+                .Where(c => ConnectionKinds.IsAccounting(c.AdapterKind)).ToList();
             var groups = connections.Any(c => c.AdapterKind == AdapterKind.Accounting1C)
                 ? await ctx.Db.IngestFreshness.AsNoTracking().ToListAsync(token)
                 : [];

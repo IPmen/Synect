@@ -65,6 +65,10 @@ using Synect.Infrastructure.Persistence;
 //                     [--organization-key <guid>] [--name ...] [--test]   1C:Fresh (Clobus) over the standard OData interface, pull
 //   sync-odata --tenant <name|id> --connection <id|name> [--mode auto|full|delta] [--dry-run]   loads now (dry run: reads, compares, writes nothing)
 //   probe-odata --url <...> --user <...> [--profile ...] [--organization-key <guid>] [--out docs/odata-probe-<date>.md]   $metadata, counts, fields and types, filters, paging, register snapshots; no host or values
+// Modules of an organization (organization_modules; the code is checked for its format only):
+//   enable-module --tenant <name|id> --module <code> [--by <text>]   no-op when already enabled
+//   disable-module --tenant <name|id> --module <code>   history kept; enabling again adds a new row
+//   list-modules --tenant <name|id> [--history]
 // Deployment (runs as the schema owner, ConnectionStrings:SynectOwner; Api and Worker never migrate at startup):
 //   migrate [--lock-timeout 5]                    applies pending migrations; every session has lock_timeout (seconds)
 //   migrate --status                              applied / pending migrations of this build; exit code 2 when not compatible
@@ -110,6 +114,7 @@ builder.Services.AddSingleton<AttentionCommands>();
 builder.Services.AddSingleton<StatementCommands>();
 builder.Services.AddSingleton<AccountCommands>();
 builder.Services.AddSingleton<IngestCommands>();
+builder.Services.AddSingleton<ModuleCommands>();
 builder.Services.AddSingleton<ConnectionCommands>();
 builder.Services.AddSingleton<ODataCommands>();
 
@@ -252,6 +257,12 @@ try
             return await services.GetRequiredService<IngestCommands>().ListBatchesAsync(await Tenant(), options);
         case "send-1c-sample":
             return await services.GetRequiredService<IngestCommands>().SendSampleAsync(await Tenant(), options);
+        case "enable-module":
+            return await services.GetRequiredService<ModuleCommands>().EnableAsync(await Tenant(), options);
+        case "disable-module":
+            return await services.GetRequiredService<ModuleCommands>().DisableAsync(await Tenant(), options);
+        case "list-modules":
+            return await services.GetRequiredService<ModuleCommands>().ListAsync(await Tenant(), options);
         case "migrate":
             return await MigrateCommand.RunAsync(builder.Configuration, options);
         case "test-db-leftovers":
@@ -261,7 +272,7 @@ try
                               "create-api-key, revoke-api-key, list-api-keys, test-db-leftovers, reconcile, rebuild-reconciliation, reconcile-eval, " +
                               "reconcile-bench, normalize-currency, attention, attention-eval, attention-bench, create-file-connection, " +
                               "import-statement, list-imports, anonymize-statement, statement-bench, delete-tenant, create-account, add-organization, " +
-                              "list-accounts, disable-organization, create-account-key, set-onboarding, import-organizations, seed-account, account-bench, list-sources, create-connection, set-credentials, test-connection, list-connections, disable-connection, sync-odata, probe-odata, create-ingest-key, revoke-ingest-key, list-ingest-keys, list-ingest-batches, send-1c-sample. See Program.cs.");
+                              "list-accounts, disable-organization, create-account-key, set-onboarding, import-organizations, seed-account, account-bench, list-sources, create-connection, set-credentials, test-connection, list-connections, disable-connection, sync-odata, probe-odata, create-ingest-key, revoke-ingest-key, list-ingest-keys, list-ingest-batches, send-1c-sample, enable-module, disable-module, list-modules. See Program.cs.");
             break;
     }
 }

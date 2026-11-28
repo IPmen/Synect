@@ -9,6 +9,7 @@ using Synect.Domain.Attention;
 using Synect.Domain.Banking;
 using Synect.Domain.Counterparties;
 using Synect.Domain.Edo;
+using Synect.Domain.Modules;
 using Synect.Domain.Raw;
 using Synect.Domain.Reconciliation;
 using Synect.Domain.Sync;
@@ -69,6 +70,7 @@ public interface ISynectDbContext
     DbSet<CatalogStock> CatalogStock { get; }
     DbSet<IngestFreshness> IngestFreshness { get; }
     DbSet<IngestRemovedRow> IngestRemovedRows { get; }
+    DbSet<OrganizationModule> OrganizationModules { get; }
 
     DatabaseFacade Database { get; }
     ChangeTracker ChangeTracker { get; }

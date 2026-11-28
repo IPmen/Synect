@@ -74,7 +74,8 @@ public sealed class PostgresFixture : IAsyncLifetime
         // purpose (stricter than production, where they are revoked): row-level security without a policy must still
         // hide every row from the application role.
         foreach (var function in Synect.Infrastructure.Persistence.Migrations.AccountsStage65.AppFunctions
-                     .Concat(Synect.Infrastructure.Persistence.Migrations.Accounting1CIngest.AppFunctions))
+                     .Concat(Synect.Infrastructure.Persistence.Migrations.Accounting1CIngest.AppFunctions)
+                     .Concat(Synect.Infrastructure.Persistence.Migrations.OrganizationModules.AppFunctions))
             await ExecAsync(AdminDbConnectionString, $"GRANT EXECUTE ON FUNCTION {function} TO {AppRole}");
 
         // The application session switches to the restricted role right at connection start.

@@ -3981,3 +3981,121 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    CREATE TABLE organization_modules (
+        id uuid NOT NULL,
+        tenant_id uuid NOT NULL,
+        module character varying(32) NOT NULL,
+        enabled_at timestamp with time zone NOT NULL,
+        enabled_by character varying(256),
+        disabled_at timestamp with time zone,
+        CONSTRAINT pk_organization_modules PRIMARY KEY (tenant_id, id),
+        CONSTRAINT fk_organization_modules_tenants_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    CREATE UNIQUE INDEX ux_organization_modules_enabled ON organization_modules (tenant_id, module) WHERE disabled_at IS NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    ALTER TABLE organization_modules ADD CONSTRAINT ck_organization_modules_module CHECK (module ~ '^[a-z][a-z0-9_]{0,31}$');
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    ALTER TABLE organization_modules ADD CONSTRAINT ck_organization_modules_disabled_after_enabled CHECK (disabled_at IS NULL OR disabled_at >= enabled_at);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    ALTER TABLE organization_modules ENABLE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    ALTER TABLE organization_modules FORCE ROW LEVEL SECURITY;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    CREATE POLICY tenant_isolation ON organization_modules USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    CREATE FUNCTION synect_key_modules(p_key_hash bytea)
+    RETURNS TABLE (tenant_id uuid, module text)
+    LANGUAGE plpgsql
+    SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+    AS $fn$
+    #variable_conflict use_column
+    DECLARE
+        o record;
+        v_caller_tenant text := coalesce(current_setting('app.tenant_id', true), '');
+    BEGIN
+        IF p_key_hash IS NULL OR octet_length(p_key_hash) <> 32 THEN
+            RETURN;
+        END IF;
+        FOR o IN SELECT DISTINCT k.tenant_id AS id FROM public.synect_api_key_organizations(p_key_hash) k LOOP
+            PERFORM set_config('app.tenant_id', o.id::text, true);
+            RETURN QUERY
+                SELECT m.tenant_id, m.module::text FROM public.organization_modules m
+                WHERE m.tenant_id = o.id AND m.disabled_at IS NULL;
+        END LOOP;
+        PERFORM set_config('app.tenant_id', v_caller_tenant, true);
+    END
+    $fn$;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    REVOKE ALL ON FUNCTION synect_key_modules(bytea) FROM PUBLIC;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    DO $do$
+    BEGIN
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'synect_app') THEN
+            GRANT EXECUTE ON FUNCTION synect_key_modules(bytea) TO synect_app;
+        END IF;
+    END
+    $do$;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261127191919_OrganizationModules') THEN
+    INSERT INTO __ef_migrations_history (migration_id, product_version)
+    VALUES ('20261127191919_OrganizationModules', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+

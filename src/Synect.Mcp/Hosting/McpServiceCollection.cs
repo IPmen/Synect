@@ -57,6 +57,8 @@ public static class McpServiceCollection
         services.AddScoped<ToolRunner>();
         services.AddScoped<Presenter>();
         services.AddSingleton<AttentionReminder>();
+        // Optional modules (AddSynectModule): which tool belongs to which module; empty when no module is added.
+        services.AddSingleton<Modules.ModuleCatalog>();
 
         // Extension point: OAuth (or another scheme) can be added to this builder later and to the policy below.
         services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
@@ -101,6 +103,7 @@ public static class McpServiceCollection
             {
                 filters.AddCallToolFilter(ToolCallFilter.Create());
                 filters.AddListToolsFilter(OrganizationParameter.Create());
+                filters.AddListToolsFilter(Modules.ModuleGate.ListFilter());
             });
         return services;
     }

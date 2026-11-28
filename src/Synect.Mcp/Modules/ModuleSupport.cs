@@ -1,0 +1,172 @@
+using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+using Synect.Application.Modules;
+using Synect.Domain.Access;
+using Synect.Mcp.Hosting;
+using Synect.Mcp.Responses;
+
+namespace Synect.Mcp.Modules;
+
+/// <summary>
+/// The registered modules and which tool belongs to which module. Built from every <see cref="ISynectModule"/> in DI; with no
+/// module registered it is empty and the module checks do nothing (no database call).
+/// </summary>
+public sealed class ModuleCatalog
+{
+    private readonly Dictionary<string, ISynectModule> _moduleOfTool = new(StringComparer.Ordinal);
+    private readonly Dictionary<Synect.Domain.Sync.AdapterKind, ISynectModule> _moduleOfKind = [];
+
+    public ModuleCatalog(IEnumerable<ISynectModule> modules)
+    {
+        Modules = modules.ToList();
+        var core = CoreToolNames();
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in Modules)
+        {
+            ModuleRules.Validate(module);
+            if (!codes.Add(module.Code)) throw new InvalidOperationException($"Module '{module.Code}' is registered twice.");
+            var tools = module.ToolTypes.SelectMany(ToolNames).ToList();
+            foreach (var tool in tools)
+            {
+                if (core.Contains(tool)) throw new InvalidOperationException($"Module '{module.Code}': tool '{tool}' has the name of a core tool.");
+                if (!_moduleOfTool.TryAdd(tool, module))
+                    throw new InvalidOperationException($"Tool '{tool}' belongs to modules '{_moduleOfTool[tool].Code}' and '{module.Code}'.");
+            }
+            foreach (var tool in module.ToolScopes.Keys.Where(t => !tools.Contains(t)))
+                throw new InvalidOperationException($"Module '{module.Code}' sets a scope for '{tool}', which is not one of its tools.");
+            foreach (var kind in module.AdapterKinds)
+                if (Synect.Domain.Sync.ConnectionKinds.IsAccounting(kind))
+                    throw new InvalidOperationException($"Module '{module.Code}' claims {kind}, an accounting kind of the core.");
+                else if (!_moduleOfKind.TryAdd(kind, module))
+                    throw new InvalidOperationException($"Connection kind {kind} belongs to modules '{_moduleOfKind[kind].Code}' and '{module.Code}'.");
+        }
+    }
+
+    public IReadOnlyList<ISynectModule> Modules { get; }
+
+    public bool IsEmpty => Modules.Count == 0;
+
+    /// <summary>
+    /// Whether any registered module has tools. Only then do tools/list and tool calls need the module check (and its database
+    /// query); a module without tools (e.g. one that only owns connection kinds) changes nothing for them.
+    /// </summary>
+    public bool HasTools => _moduleOfTool.Count > 0;
+
+    /// <summary>Code of the module that owns connections of this kind; null for a core kind (bank, Didox, 1C, file import).</summary>
+    public string? ModuleFor(Synect.Domain.Sync.AdapterKind kind) => _moduleOfKind.TryGetValue(kind, out var m) ? m.Code : null;
+
+    /// <summary>Code of the module the tool belongs to; null for a core tool.</summary>
+    public string? ModuleOf(string tool) => _moduleOfTool.TryGetValue(tool, out var m) ? m.Code : null;
+
+    /// <summary>Scope a module tool needs ("read" unless the module says otherwise); null for a core tool.</summary>
+    public string? ScopeOf(string tool) =>
+        _moduleOfTool.TryGetValue(tool, out var m) ? m.ToolScopes.GetValueOrDefault(tool, ApiKey.ScopeRead) : null;
+
+    /// <summary>Names of the [McpServerTool] methods of a tool class; every tool must have an explicit Name.</summary>
+    public static IEnumerable<string> ToolNames(Type toolType) =>
+        toolType.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+            .Select(m => m.GetCustomAttribute<McpServerToolAttribute>())
+            .Where(a => a is not null)
+            .Select(a => a!.Name ?? throw new InvalidOperationException($"A tool of {toolType.Name} has no explicit Name."));
+
+    /// <summary>Tools of the core (every [McpServerToolType] class of Synect.Mcp).</summary>
+    public static HashSet<string> CoreToolNames() =>
+        typeof(ModuleCatalog).Assembly.GetTypes()
+            .Where(t => t.GetCustomAttribute<McpServerToolTypeAttribute>() is not null)
+            .SelectMany(ToolNames).ToHashSet(StringComparer.Ordinal);
+}
+
+/// <summary>Adding a module to a host: its services, its tools (MCP) and its entry in the <see cref="ModuleCatalog"/>.</summary>
+public static class ModuleRegistration
+{
+    /// <summary>
+    /// Registers the module. May be called before or after AddSynectMcp (tools are plain DI registrations), but before the
+    /// service provider is built.
+    /// </summary>
+    public static IServiceCollection AddSynectModule(this IServiceCollection services, ISynectModule module)
+    {
+        ModuleRules.Validate(module);
+        if (services.Any(d => d.ServiceType == typeof(ISynectModule) && d.ImplementationInstance is ISynectModule m && m.Code == module.Code))
+            throw new InvalidOperationException($"Module '{module.Code}' is already added.");
+        services.AddSingleton(module);
+        module.ConfigureServices(services);
+        var builder = new ToolsBuilder(services);
+        foreach (var type in module.ToolTypes) WithToolsOf(type).Invoke(null, [builder, null]);
+        return services;
+    }
+
+    /// <summary>
+    /// McpServerBuilderExtensions.WithTools&lt;T&gt;(builder, serializerOptions) for one tool class. The non-generic overload
+    /// WithTools(IEnumerable&lt;Type&gt;) of SDK 2.4.0 registered no tool for these classes (checked by ModuleCatalogTests), so
+    /// the generic one, the same as AddSynectMcp uses for the core tools, is called per type.
+    /// </summary>
+    private static MethodInfo WithToolsOf(Type toolType) =>
+        typeof(McpServerBuilderExtensions).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == nameof(McpServerBuilderExtensions.WithTools) && m.IsGenericMethodDefinition && m.GetParameters().Length == 2
+                         && m.GetParameters()[1].ParameterType == typeof(System.Text.Json.JsonSerializerOptions))
+            .MakeGenericMethod(toolType);
+
+    private sealed class ToolsBuilder(IServiceCollection services) : IMcpServerBuilder
+    {
+        public IServiceCollection Services => services;
+    }
+}
+
+/// <summary>
+/// Module checks of tool calls and of tools/list. A call of a module tool is refused with <see cref="ModuleNotEnabled"/> when
+/// the module is not enabled for the organization the call resolved to; tools/list hides the tools of a module that no
+/// organization of the key has.
+/// </summary>
+public static class ModuleGate
+{
+    public const string ModuleNotEnabled = "module_not_enabled";
+
+    /// <summary>
+    /// Called by <see cref="ToolCallFilter"/> after the organization is resolved and the tenant context is set. Null when the
+    /// call may go on (core tool, or module enabled).
+    /// </summary>
+    public static async Task<CallToolResult?> RefusalAsync(IServiceProvider services, string tool, McpCaller caller, CancellationToken ct)
+    {
+        var catalog = services.GetService<ModuleCatalog>();
+        if (catalog is null || !catalog.HasTools || catalog.ModuleOf(tool) is not { } module) return null;
+        var runner = services.GetRequiredService<ToolRunner>();
+        // Module tools work with one organization (they do not take organization = "all").
+        if (caller.Organization is not { } organization)
+            return runner.Error(tool, ToolGroup.None, null, ModuleNotEnabled, "This tool works with one organization; name it in 'organization'.");
+        if (await services.GetRequiredService<ModuleAccess>().IsEnabledAsync(organization.TenantId, module, ct)) return null;
+        return runner.Error(tool, ToolGroup.None, null, ModuleNotEnabled,
+            "This tool is not available for the organization: the part of Synect it belongs to is not enabled for it.");
+    }
+
+    /// <summary>tools/list filter: removes module tools whose module is enabled for none of the key's organizations.</summary>
+    public static McpRequestFilter<ListToolsRequestParams, ListToolsResult> ListFilter() => next => async (context, ct) =>
+    {
+        var result = await next(context, ct);
+        var services = context.Services;
+        var catalog = services?.GetService<ModuleCatalog>();
+        // No module with tools: nothing to hide, and no query (synect_key_modules).
+        if (catalog is null || !catalog.HasTools) return result;
+        var enabled = SynectClaims.Identity(context.User) is { } id
+            ? await services!.GetRequiredService<IKeyModuleResolver>().EnabledModulesAsync(id.KeyHash, ct)
+            : new HashSet<string>();
+        result.Tools = result.Tools.Where(t => catalog.ModuleOf(t.Name) is not { } module || enabled.Contains(module)).ToList();
+        return result;
+    };
+}
+
+/// <summary>
+/// The modules built into Synect, registered by the Api host (Program.cs) through <see cref="AddSynectBuiltInModules"/>, the
+/// same path as any other module (<see cref="ModuleRegistration.AddSynectModule"/>).
+/// </summary>
+public static class SynectModules
+{
+    public static IReadOnlyList<ISynectModule> BuiltIn() => [];
+
+    public static IServiceCollection AddSynectBuiltInModules(this IServiceCollection services)
+    {
+        foreach (var module in BuiltIn()) services.AddSynectModule(module);
+        return services;
+    }
+}
