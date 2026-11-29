@@ -4703,3 +4703,28 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128194218_RetailSearchIndexes') THEN
+    CREATE INDEX ix_retail_items_tenant_id_barcodes ON retail_items USING gin (tenant_id, barcodes);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128194218_RetailSearchIndexes') THEN
+    CREATE INDEX ix_retail_items_tenant_id_search_key_trgm ON retail_items USING gin (tenant_id, search_key gin_trgm_ops);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261128194218_RetailSearchIndexes') THEN
+    INSERT INTO __ef_migrations_history (migration_id, product_version)
+    VALUES ('20261128194218_RetailSearchIndexes', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
