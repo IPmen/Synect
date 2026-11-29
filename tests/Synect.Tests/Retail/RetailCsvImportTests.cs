@@ -58,7 +58,9 @@ public sealed class RetailCsvImportTests : IAsyncLifetime
         Assert.Equal(new DateOnly(2026, 11, 6), docs[0].SaleDate);
         var item = await _host.QueryAsync(_tenant, db => db.RetailItems.SingleAsync(i => i.SourceId == "i1"));
         Assert.Equal(["4780000000011", "4780000000028"], item.Barcodes);
-        Assert.Equal("парацетамол табл. 500 мг", item.SearchKey);
+        Assert.Equal("paratsetamol tab 500mg n10", item.SearchKey);
+        Assert.Equal("tab", item.FormNorm);
+        Assert.Equal("500mg", item.DosageNorm);
         Assert.Equal("ул. Навои, 5", await _host.QueryAsync(_tenant, db => db.RetailBranches.Select(b => b.Address).SingleAsync()));
 
         // An hour later (stock without as_of gets the import time): still nothing changes.

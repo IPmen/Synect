@@ -124,11 +124,16 @@ public sealed record RetailItemInput(string SourceId, string Name)
     /// <summary>Pharmacy code; null = the item is common to every pharmacy of the connection (central database).</summary>
     public string? BranchCode { get; init; }
 
-    public string SearchKey { get; init; } = string.Empty;
     public IReadOnlyList<string> Barcodes { get; init; } = [];
     public string? Manufacturer { get; init; }
+
+    /// <summary>Dosage form as the source names it (e.g. "табл."), when it has a separate field; the writer normalizes it.</summary>
     public string? FormNorm { get; init; }
+
+    /// <summary>Dosage as the source names it (e.g. "500 мг"), when it has a separate field; the writer normalizes it.</summary>
     public string? DosageNorm { get; init; }
+
+    /// <summary>Items per pack, when the source has it; else taken from the name (№10, x10, 10 шт).</summary>
     public decimal? PackQty { get; init; }
     public string? Unit { get; init; }
     public string? Category { get; init; }

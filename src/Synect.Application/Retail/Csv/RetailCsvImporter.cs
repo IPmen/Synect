@@ -134,7 +134,6 @@ public sealed class RetailCsvImporter(RetailWriter writer, ISynectDbContext db, 
         var items = rows.Each(tables, Items, r => new RetailItemInput(r.Required("source_id"), r.Required("name"))
         {
             BranchCode = r.Optional("branch_code"),
-            SearchKey = SearchKey(r.Required("name"), r.Optional("form"), r.Optional("dosage")),
             Barcodes = (r.Optional("barcodes") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             Manufacturer = r.Optional("manufacturer"), FormNorm = r.Optional("form"), DosageNorm = r.Optional("dosage"), PackQty = r.Decimal("pack_qty"),
             Unit = r.Optional("unit"), Category = r.Optional("category"), IsDeleted = r.Bool("is_deleted") ?? false, SourceVersion = r.Optional("source_version"),
@@ -219,11 +218,6 @@ public sealed class RetailCsvImporter(RetailWriter writer, ISynectDbContext db, 
         ["Asia/Tashkent"] = 5, ["Asia/Samarkand"] = 5, ["Asia/Dushanbe"] = 5, ["Asia/Ashgabat"] = 5, ["Asia/Almaty"] = 5,
         ["Asia/Bishkek"] = 6, ["Europe/Moscow"] = 3, ["UTC"] = 0, ["Etc/UTC"] = 0,
     };
-
-    /// <summary>Lower-case name, form and dosage, single spaces (the full pharmacy normalization comes with the search).</summary>
-    private static string SearchKey(string name, string? form, string? dosage) =>
-        string.Join(' ', new[] { name, form, dosage }.Where(x => !string.IsNullOrWhiteSpace(x))
-            .SelectMany(x => x!.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)));
 
     // ---- Rows --------------------------------------------------------------------------------------------------
 

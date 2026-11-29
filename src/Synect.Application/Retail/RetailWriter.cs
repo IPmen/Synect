@@ -213,14 +213,20 @@ public sealed class RetailWriter(
                     _items[i.SourceId] = existing;
                     _r.Inserted++;
                 }
+                // search_key, form_norm, dosage_norm and pack_qty by RetailItemNormalizer (docs/retail/search.md), from the name
+                // and the separate form and dosage of the source; recomputed whenever the name or a rule changes (the hash).
+                var normalized = RetailItemNormalizer.Normalize(string.Join(' ', new[] { i.Name, i.FormNorm, i.DosageNorm }.Where(x => !string.IsNullOrWhiteSpace(x))));
                 existing.BranchId = branchId;
                 existing.Name = i.Name;
-                existing.SearchKey = i.SearchKey;
+                // A pack the source gives in its own field is searchable like one in the name ("n10").
+                existing.SearchKey = normalized.PackQty is null && i.PackQty is { } pack && pack == decimal.Truncate(pack) && pack > 0
+                    ? $"{normalized.SearchKey} n{pack.ToString("0", System.Globalization.CultureInfo.InvariantCulture)}".Trim()
+                    : normalized.SearchKey;
                 existing.Barcodes = i.Barcodes.ToArray();
                 existing.Manufacturer = i.Manufacturer;
-                existing.FormNorm = i.FormNorm;
-                existing.DosageNorm = i.DosageNorm;
-                existing.PackQty = i.PackQty;
+                existing.FormNorm = normalized.FormNorm;
+                existing.DosageNorm = normalized.DosageNorm;
+                existing.PackQty = i.PackQty ?? normalized.PackQty;
                 existing.Unit = i.Unit;
                 existing.Category = i.Category;
                 existing.IsDeleted = i.IsDeleted;
@@ -235,7 +241,7 @@ public sealed class RetailWriter(
         {
             var json = JsonSerializer.Serialize(new object?[]
             {
-                branchId, i.Name, i.SearchKey, i.Barcodes, i.Manufacturer, i.FormNorm, i.DosageNorm, i.PackQty, i.Unit, i.Category, i.IsDeleted, i.SourceVersion,
+                RetailItemNormalizer.Version, branchId, i.Name, i.Barcodes, i.Manufacturer, i.FormNorm, i.DosageNorm, i.PackQty, i.Unit, i.Category, i.IsDeleted, i.SourceVersion,
             });
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
         }
