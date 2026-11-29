@@ -98,6 +98,10 @@ public sealed class RetailQueries(ISynectDbContext db, ITenantContext tenant, IO
             return new RetailResult<RetailItemPrices>(rows, next, freshness, branches);
         }, ct);
 
+    /// <summary>The item search of retail_find_items, inside the caller's transaction (for the sales tools).</summary>
+    public Task<List<RetailItemMatch>> MatchItemsAsync(string query, IReadOnlyList<RetailBranch> branches, int take, CancellationToken ct) =>
+        MatchAsync(query, branches, take, ct);
+
     private async Task<List<RetailItemMatch>> MatchAsync(string query, IReadOnlyList<RetailBranch> branches, int take, CancellationToken ct)
     {
         var text = query.Trim();

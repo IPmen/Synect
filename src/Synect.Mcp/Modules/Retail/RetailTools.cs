@@ -18,7 +18,7 @@ namespace Synect.Mcp.Modules.Retail;
 public sealed class RetailMcpModule : ISynectModule
 {
     public string Code => RetailModule.ModuleCode;
-    public IReadOnlyList<Type> ToolTypes => [typeof(RetailTools)];
+    public IReadOnlyList<Type> ToolTypes => [typeof(RetailTools), typeof(RetailSalesTools)];
     public IReadOnlyDictionary<string, string> ToolScopes => new Dictionary<string, string>();
     public IReadOnlyList<AdapterKind> AdapterKinds => [AdapterKind.Retail];
 
