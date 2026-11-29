@@ -282,6 +282,24 @@ public class QueueTests
         Assert.Equal(SyncJobStatus.Succeeded, (await host.JobsAsync(tenant, bank)).Single().Status);
     }
 
+    /// <summary>A moment inside the slot's window [Start, ValidUntil): its middle.</summary>
+    private static DateTimeOffset InsideSlot(ScheduleSlot slot) => slot.Start + (slot.ValidUntil - slot.Start) / 2;
+
+    [Fact]
+    public async Task The_moment_inside_a_slot_finds_that_slot_for_any_connection_id()
+    {
+        await using var host = await HostAsync();
+        var calculator = host.Services.GetRequiredService<SyncScheduleCalculator>();
+        var date = new DateOnly(2026, 11, 8);
+        for (var i = 0; i < 100; i++)
+        {
+            var id = Guid.NewGuid();
+            var slot = calculator.NightlySlot(id, date);
+            Assert.True(slot.Start < slot.ValidUntil, $"{id}: empty slot");
+            Assert.Equal(slot, calculator.CurrentSlot(id, AdapterKind.Bank, InsideSlot(slot)));
+        }
+    }
+
     [Fact]
     public async Task Planner_queues_due_slots_once_and_skips_inactive_connections()
     {
@@ -297,7 +315,9 @@ public class QueueTests
 
         var calculator = host.Services.GetRequiredService<SyncScheduleCalculator>();
         var slot = calculator.NightlySlot(bank, DateOnly.FromDateTime(host.Time.Now.ToOffset(TimeSpan.FromHours(5)).DateTime).AddDays(1));
-        host.Time.Set(slot.Start.AddMinutes(1));
+        // Inside the slot's own window: start + 1 minute could fall after its end when the jitter put the start in the last
+        // minute of the nightly window (the test then planned nothing, about once in the window's minutes).
+        host.Time.Set(InsideSlot(slot));
 
         await host.InTenantAsync(tenant, sp => sp.GetRequiredService<SyncPlanner>().PlanAsync(CancellationToken.None));
         await host.InTenantAsync(tenant, sp => sp.GetRequiredService<SyncPlanner>().PlanAsync(CancellationToken.None));
