@@ -36,6 +36,7 @@ public static class RetailServices
         services.AddScoped<RetailCsvImporter>();
         services.AddScoped<Queries.RetailQueries>();
         services.AddScoped<Queries.RetailSalesQueries>();
+        services.AddScoped<Queries.RetailStockQueries>();
         return services;
     }
 }
