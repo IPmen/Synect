@@ -286,7 +286,7 @@ public sealed class ToolRunner(
     private IEnumerable<string> FreshnessNotes(DataFreshness freshness)
     {
         if (freshness.Sources.Count == 0)
-            yield return "The client has no connected sources; there is no data to answer from.";
+            yield return "The organization has no connected accounting sources (bank, Didox, 1C). These tools do not cover data from other modules.";
         foreach (var s in freshness.Sources)
         {
             var name = $"{s.Kind} source {ConnectionKinds.DisplayName(s.SourceCode)}";

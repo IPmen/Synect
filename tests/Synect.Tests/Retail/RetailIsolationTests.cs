@@ -85,14 +85,14 @@ public sealed class RetailIsolationFixture : IAsyncLifetime
         return factory;
     }
 
-    public async Task<McpClient> ClientAsync(WebApplicationFactory<Program>? api = null)
+    public async Task<McpClient> ClientAsync(WebApplicationFactory<Program>? api = null, string? key = null)
     {
         var http = (api ?? Api).CreateClient();
         var transport = new HttpClientTransport(new HttpClientTransportOptions
         {
             Endpoint = new Uri(http.BaseAddress!, "/mcp"),
             TransportMode = HttpTransportMode.StreamableHttp,
-            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + Key.Key },
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + (key ?? Key.Key) },
         }, http, null, true);
         return await McpClient.CreateAsync(transport);
     }
@@ -220,6 +220,52 @@ public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixtu
         await McpFixture.CallAsync(client, "get_data_freshness", new { organization = f.Tin });
         Assert.Equal(0, counter.Calls);
     }
+
+    [Fact]
+    public async Task A_refresh_on_request_of_a_retail_connection_is_refused_as_not_supported_not_as_unknown()
+    {
+        Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
+        var retail = await f.Host.InTenantAsync(f.Tenant, sp => sp.GetRequiredService<RetailConnectionService>()
+            .CreateConnectionAsync(RetailSources.DemoGrocery, "Refresh refusal", true, "test", CancellationToken.None));
+        await using var client = await f.ClientAsync();
+
+        var (refused, _) = await McpFixture.CallAsync(client, "request_data_refresh", new { organization = f.Tin, connection_id = retail.ConnectionId.ToString() });
+        var (unknown, _) = await McpFixture.CallAsync(client, "request_data_refresh", new { organization = f.Tin, connection_id = Guid.NewGuid().ToString() });
+
+        Assert.Equal("invalid_argument", refused.GetProperty("error").GetProperty("code").GetString());
+        Assert.Contains("On-demand refresh is not supported for this kind of source", refused.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains("No connection with this connection_id exists", unknown.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0, await f.Host.CountAsync(f.Tenant, db => db.SyncJobs.Where(j => j.ConnectionId == retail.ConnectionId)));
+    }
+
+    private const string NoAccountingNote = "The organization has no connected accounting sources (bank, Didox, 1C). These tools do not cover data from other modules.";
+
+    [Fact]
+    public async Task An_organization_without_accounting_sources_gets_the_note_and_one_with_bank_didox_and_1c_does_not()
+    {
+        Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
+        // Only a retail connection.
+        var shop = await f.Host.CreateTenantAsync("Only retail " + Guid.NewGuid().ToString("N")[..6]);
+        await f.Host.InTenantAsync(shop, sp => sp.GetRequiredService<RetailConnectionService>()
+            .CreateConnectionAsync(RetailSources.CsvImport, "Shop", true, "test", CancellationToken.None));
+        var shopKey = await f.Host.InTenantAsync(shop, sp => sp.GetRequiredService<ApiKeyService>().CreateAsync("shop", [ApiKey.ScopeRead], CancellationToken.None));
+        await using var shopClient = await f.ClientAsync(f.Api, shopKey.Key);
+        await using var client = await f.ClientAsync();
+
+        var period = new Dictionary<string, object> { ["from"] = "2026-10-01", ["to"] = "2026-11-06" };
+        foreach (var (tool, args) in new[] { ("get_data_freshness", new Dictionary<string, object>()), ("get_cash_flow", period), ("get_unpaid_documents", period) })
+        {
+            var (shopBody, _) = await McpFixture.CallAsync(shopClient, tool, args);
+            Assert.Contains(NoAccountingNote, Notes(shopBody));
+            Assert.Empty(shopBody.GetProperty("data_freshness").GetProperty("sources").EnumerateArray());
+
+            var (body, _) = await McpFixture.CallAsync(client, tool, new Dictionary<string, object>(args) { ["organization"] = f.Tin });
+            Assert.DoesNotContain(NoAccountingNote, Notes(body));
+            Assert.Equal(3, body.GetProperty("data_freshness").GetProperty("sources").GetArrayLength());
+        }
+    }
+
+    private static List<string> Notes(JsonElement body) => body.GetProperty("notes").EnumerateArray().Select(n => n.GetString()!).ToList();
 
     private sealed class CountingResolver : Synect.Application.Modules.IKeyModuleResolver
     {

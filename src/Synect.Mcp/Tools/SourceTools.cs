@@ -49,8 +49,16 @@ public sealed class SourceTools(ToolRunner runner, ISourceFreshnessQuery freshne
                 "edo" => s.Kind == AdapterKind.Edo,
                 _ => s.Kind is AdapterKind.Bank or AdapterKind.Edo,
             }).ToList();
-            if (connection is not null && selected.Count == 0)
+            if (connection is { } named && selected.Count == 0)
+            {
+                // Not an accounting source (e.g. a retail connection, not in data_freshness): refused with the reason, not as unknown.
+                SyncRequestResult? other = null;
+                try { other = await requests.RequestSyncAsync(named, ct); }
+                catch (KeyNotFoundException) { }
+                if (other is { Status: SyncRequestStatus.NotLoadable, Reason: { } reason })
+                    throw new ToolArgumentException(reason);
                 throw new ToolArgumentException("No connection with this connection_id exists for the client. Take connection_id from data_freshness.");
+            }
 
             var results = new List<object>();
             foreach (var s in selected)

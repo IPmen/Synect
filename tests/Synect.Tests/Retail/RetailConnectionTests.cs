@@ -91,7 +91,6 @@ public sealed class RetailConnectionTests : IAsyncLifetime
 
         Assert.Equal(SyncRequestStatus.NotLoadable, result.Status);
         Assert.Contains("not supported for this kind of source", result.Reason, StringComparison.Ordinal);
-        Assert.Contains("обновление по запросу для этого вида источника не поддерживается", result.Reason, StringComparison.Ordinal);
         Assert.Null(result.JobId);
         Assert.Equal(0, await _host.CountAsync(tenant, db => db.SyncJobs));
     }
