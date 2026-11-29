@@ -21,7 +21,8 @@ public sealed class ModuleCatalog
     public ModuleCatalog(IEnumerable<ISynectModule> modules)
     {
         Modules = modules.ToList();
-        var core = CoreToolNames();
+        // Tool classes of modules may live in Synect.Mcp too (Modules/Retail): they are module tools, not core ones.
+        var core = CoreToolNames(Modules.SelectMany(m => m.ToolTypes));
         var codes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in Modules)
         {
@@ -72,10 +73,16 @@ public sealed class ModuleCatalog
             .Select(a => a!.Name ?? throw new InvalidOperationException($"A tool of {toolType.Name} has no explicit Name."));
 
     /// <summary>Tools of the core (every [McpServerToolType] class of Synect.Mcp).</summary>
-    public static HashSet<string> CoreToolNames() =>
-        typeof(ModuleCatalog).Assembly.GetTypes()
-            .Where(t => t.GetCustomAttribute<McpServerToolTypeAttribute>() is not null)
+    public static HashSet<string> CoreToolNames() => CoreToolNames([]);
+
+    /// <summary>Tools of the core, leaving out the tool classes of modules (<paramref name="moduleToolTypes"/>).</summary>
+    public static HashSet<string> CoreToolNames(IEnumerable<Type> moduleToolTypes)
+    {
+        var except = moduleToolTypes.ToHashSet();
+        return typeof(ModuleCatalog).Assembly.GetTypes()
+            .Where(t => t.GetCustomAttribute<McpServerToolTypeAttribute>() is not null && !except.Contains(t))
             .SelectMany(ToolNames).ToHashSet(StringComparer.Ordinal);
+    }
 }
 
 /// <summary>Adding a module to a host: its services, its tools (MCP) and its entry in the <see cref="ModuleCatalog"/>.</summary>
@@ -162,7 +169,7 @@ public static class ModuleGate
 /// </summary>
 public static class SynectModules
 {
-    public static IReadOnlyList<ISynectModule> BuiltIn() => [new Synect.Application.Retail.RetailModule()];
+    public static IReadOnlyList<ISynectModule> BuiltIn() => [new Retail.RetailMcpModule()];
 
     public static IServiceCollection AddSynectBuiltInModules(this IServiceCollection services)
     {

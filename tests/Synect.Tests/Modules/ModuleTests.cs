@@ -323,8 +323,8 @@ public class ModuleTests(ModuleFixture f) : IClassFixture<ModuleFixture>
         var plain = f.CreateApi(withModule: false);
         await using var client = await f.ClientAsync(f.KeyAccount, plain);
         Assert.Equal(McpToolTests.AllTools.Order(), (await ToolsAsync(client)).Order());
-        // Built-in modules may be registered by Program (SynectModules.BuiltIn), but none with tools.
-        Assert.False(plain.Services.GetRequiredService<ModuleCatalog>().HasTools);
+        // Only the built-in modules of Program (SynectModules.BuiltIn): their tools are hidden for organizations without them.
+        Assert.All(plain.Services.GetRequiredService<ModuleCatalog>().Modules, m => Assert.Contains(m.Code, SynectModules.BuiltIn().Select(b => b.Code)));
     }
 }
 

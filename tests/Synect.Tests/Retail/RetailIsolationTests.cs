@@ -198,7 +198,7 @@ public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixtu
     }
 
     [Fact]
-    public async Task The_real_program_registers_the_retail_module_and_its_catalog_needs_no_database_for_tools_list()
+    public async Task The_real_program_registers_the_retail_module_and_lists_its_tools_only_with_the_module()
     {
         Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
         var counter = new CountingResolver();
@@ -210,15 +210,28 @@ public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixtu
         var catalog = api.Services.GetRequiredService<ModuleCatalog>();
         Assert.Contains(catalog.Modules, m => m.Code == RetailModule.ModuleCode);
         Assert.Equal(RetailModule.ModuleCode, catalog.ModuleFor(AdapterKind.Retail));
-        Assert.False(catalog.HasTools);
+        Assert.True(catalog.HasTools);
+        Assert.Equal(RetailModule.ModuleCode, catalog.ModuleOf("retail_find_items"));
 
-        await using var client = await f.ClientAsync(api);
-        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(57, tools.Count);
-        // A module without tools: tools/list and tool calls make no module query (synect_key_modules).
-        Assert.Equal(0, counter.Calls);
-        await McpFixture.CallAsync(client, "get_data_freshness", new { organization = f.Tin });
-        Assert.Equal(0, counter.Calls);
+        var shop = await f.Host.CreateTenantAsync("Module listing " + Guid.NewGuid().ToString("N")[..6]);
+        var key = await f.Host.InTenantAsync(shop, sp => sp.GetRequiredService<ApiKeyService>().CreateAsync("listing", [ApiKey.ScopeRead], CancellationToken.None));
+        await using (var client = await f.ClientAsync(api, key.Key))
+        {
+            // Without the module: the 57 tools of the core; the module check is one synect_key_modules query per tools/list.
+            Assert.Equal(57, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+            Assert.Equal(1, counter.Calls);
+            var (refused, _) = await McpFixture.CallAsync(client, "retail_find_items", new { query = "paratsetamol" });
+            Assert.Equal("module_not_enabled", refused.GetProperty("error").GetProperty("code").GetString());
+        }
+        await f.Host.InTenantAsync(shop, sp => sp.GetRequiredService<Synect.Application.Modules.OrganizationModuleService>()
+            .EnableAsync(RetailModule.ModuleCode, "test", CancellationToken.None));
+        await using (var client = await f.ClientAsync(api, key.Key))
+        {
+            var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).ToList();
+            Assert.Equal(59, tools.Count);
+            Assert.Contains("retail_find_items", tools);
+            Assert.Contains("retail_prices", tools);
+        }
     }
 
     [Fact]
