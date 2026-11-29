@@ -16,7 +16,7 @@ public sealed record RetailMoneyFigures(string Currency, long NetMinor, long Sal
     public long? MarginMinor => CostMinor is { } c ? NetMinor - c : null;
 }
 
-public sealed record RetailSummaryRow(string Bucket, string? BranchCode, RetailMoneyFigures Money, long Receipts, long ReturnReceipts, long Lines, int Days)
+public sealed record RetailSummaryRow(string Bucket, string? BranchCode, RetailMoneyFigures Money, long Receipts, long ReturnReceipts, long Lines, int Days, long CostLines = 0)
 {
     public long? AverageReceiptMinor => Receipts > 0 ? (long)Math.Round((decimal)Money.SalesMinor / Receipts, MidpointRounding.AwayFromZero) : null;
 }
@@ -49,7 +49,13 @@ public sealed record RetailReturnRow(string Group, string? BranchCode, RetailIte
 }
 
 /// <summary>A page of sales rows with the cursor, the freshness of the pharmacies and the pharmacies themselves.</summary>
-public sealed record RetailPage<T>(T Data, string? NextCursor, RetailFreshnessReport Freshness, IReadOnlyList<RetailBranch> Branches, bool CostMissing);
+/// <param name="Lines">Sale lines behind the answer.</param>
+/// <param name="CostLines">Those of them with a known cost.</param>
+public sealed record RetailPage<T>(T Data, string? NextCursor, RetailFreshnessReport Freshness, IReadOnlyList<RetailBranch> Branches, long Lines, long CostLines)
+{
+    /// <summary>Cost and margin are left out somewhere in the answer: the cost is not known for every line.</summary>
+    public bool CostMissing => CostLines < Lines;
+}
 
 /// <summary>
 /// Sales queries of the retail module (docs/retail/sales.md). They read the aggregates only: retail_sales_daily_branch (per
@@ -97,8 +103,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
             var ordered = rows.OrderBy(r => r.Bucket, StringComparer.Ordinal).ThenBy(r => r.Money.Currency, StringComparer.Ordinal).ToList();
             var (page, next) = PageOf(ordered, cursor, limit, r => [r.Bucket, r.Money.Currency]);
             var report = await FreshnessAsync(branches, period, staleAfter, token);
-            var costMissing = rows.Any(r => r.Money.CostMinor is null);
-            return new RetailPage<RetailSummary>(new RetailSummary(page, totals, comparison), next, report, branches, costMissing);
+            return new RetailPage<RetailSummary>(new RetailSummary(page, totals, comparison), next, report, branches, rows.Sum(r => r.Lines), rows.Sum(r => r.CostLines));
         }, ct);
 
     private async Task<List<RetailSummaryRow>> SummaryRowsAsync(DatePeriod period, IReadOnlyList<RetailBranch> branches, string groupBy, CancellationToken ct)
@@ -107,7 +112,8 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
         var bucket = BucketSql(groupBy);
         var ids = branches.Select(b => b.Id).ToArray();
         var sql = new Sql().Raw($"select {bucket} as bucket, d.currency, sum(d.revenue_minor) as net, sum(d.returns_minor) as returns, " +
-                                "sum(d.receipts) as receipts, sum(d.returns_receipts) as return_receipts, sum(d.lines) as lines, count(distinct d.sale_date) as days " +
+                                "sum(d.receipts) as receipts, sum(d.returns_receipts) as return_receipts, sum(d.lines) as lines, sum(d.cost_lines) as cost_lines, " +
+                                "count(distinct d.sale_date) as days " +
                                 "from retail_sales_daily_branch d where d.tenant_id = ").P(TenantId)
             .Raw(" and d.branch_id = any(").P(ids).Raw(") and d.sale_date between ").P(period.From).Raw(" and ").P(period.To)
             .Raw($" group by {bucket}, d.currency");
@@ -116,11 +122,12 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
         var codes = branches.ToDictionary(b => b.Id.ToString(), b => b.Code);
         return money.Select(r =>
         {
-            var c = cost.GetValueOrDefault((r.Bucket, r.Currency));
+            // Cost only when every line of the group has one (cost_lines = lines); its amount comes from retail_sales_daily.
+            var c = r.Lines > 0 && r.CostLines == r.Lines ? cost.GetValueOrDefault((r.Bucket, r.Currency)).Cost : null;
             var net = (long)r.Net;
             var returns = (long)r.Returns;
             return new RetailSummaryRow(groupBy == "branch" ? codes.GetValueOrDefault(r.Bucket, r.Bucket) : r.Bucket, groupBy == "branch" ? codes.GetValueOrDefault(r.Bucket) : null,
-                new RetailMoneyFigures(r.Currency, net, net + returns, returns, c), r.Receipts, r.ReturnReceipts, r.Lines, (int)r.Days);
+                new RetailMoneyFigures(r.Currency, net, net + returns, returns, c), r.Receipts, r.ReturnReceipts, r.Lines, (int)r.Days, r.CostLines);
         }).ToList();
     }
 
@@ -154,7 +161,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
             var sql = new Sql().Raw("""
                 with s as (
                     select d.item_id, d.currency, sum(d.qty) as qty, sum(d.revenue_minor) as revenue, sum(d.returns_minor) as returns,
-                           sum(d.cost_minor) as cost, count(*) as n, count(d.cost_minor) as nc
+                           sum(d.cost_minor) as cost, sum(d.lines) as n, sum(d.cost_lines) as nc
                     from retail_sales_daily d where d.tenant_id =
                 """).P(TenantId).Raw(" and d.branch_id = any(").P(ids).Raw(") and d.sale_date between ").P(period.From).Raw(" and ").P(period.To)
                 .Raw(" group by d.item_id, d.currency), st as (select x.item_id, sum(x.stock_qty) as stock from retail_item_branch_state x where x.tenant_id = ")
@@ -193,7 +200,8 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
                 next = Cursor.Encode(last.Currency, last.M.ToString(System.Globalization.CultureInfo.InvariantCulture), last.ItemId, startRank + limit);
             }
             var report = await FreshnessAsync(branches, period, staleAfter, token, bottom ? [RetailWriter.GroupSales, RetailWriter.GroupStock] : null);
-            return new RetailPage<IReadOnlyList<RetailTopRow>>(result, next, report, branches, result.Any(r => r.Money is { CostMinor: null }));
+            var shown = rows.Take(limit).ToList();
+            return new RetailPage<IReadOnlyList<RetailTopRow>>(result, next, report, branches, shown.Sum(r => r.N), shown.Sum(r => r.Nc));
         }, ct);
 
     // ---- retail_item_sales -------------------------------------------------------------------------------------
@@ -215,14 +223,15 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
             var money = await db.Database.SqlQuery<ItemSalesRow>(sql.Build()).ToListAsync(token);
             var cost = await CostAsync(bucket, itemIds, ids, period, null, token);
             var rows = money.Select(r => new RetailItemSalesRow(r.Bucket, r.Qty, r.ReturnsQty,
-                    new RetailMoneyFigures(r.Currency, (long)r.Net, (long)(r.Net + r.Returns), (long)r.Returns, cost.GetValueOrDefault((r.Bucket, r.Currency)))))
+                    new RetailMoneyFigures(r.Currency, (long)r.Net, (long)(r.Net + r.Returns), (long)r.Returns, cost.GetValueOrDefault((r.Bucket, r.Currency)).Cost)))
                 .OrderBy(r => r.Bucket, StringComparer.Ordinal).ThenBy(r => r.Money.Currency, StringComparer.Ordinal).ToList();
             var (page, next) = PageOf(rows, cursor, limit, r => [r.Bucket, r.Money.Currency]);
             var report = await FreshnessAsync(branches, period, staleAfter, token);
-            return new RetailPage<RetailItemSales>(new RetailItemSales(matched, page), next, report, branches, rows.Any(r => r.Money.CostMinor is null));
+            return new RetailPage<RetailItemSales>(new RetailItemSales(matched, page), next, report, branches, cost.Values.Sum(v => v.Lines), cost.Values.Sum(v => v.CostLines));
         }, ct);
 
-    private async Task<IReadOnlyList<RetailItemRef>> ResolveItemAsync(string item, IReadOnlyList<RetailBranch> branches, CancellationToken ct)
+    /// <summary>The product an item parameter names (item_id, barcode or name; ambiguous names are an error with the candidates); inside the caller's transaction.</summary>
+    public async Task<IReadOnlyList<RetailItemRef>> ResolveItemAsync(string item, IReadOnlyList<RetailBranch> branches, CancellationToken ct)
     {
         if (Guid.TryParse(item, out var id))
         {
@@ -285,7 +294,8 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
             var withRows = rows.Select(r => r.BranchCode).ToHashSet(StringComparer.Ordinal);
             var without = report.Entries.Where(e => !withRows.Contains(e.Branch)).ToList();
             var (page, next) = PageOf(rows, cursor, limit, r => [r.Money.Currency, r.BranchCode]);
-            return new RetailPage<RetailBranchComparison>(new RetailBranchComparison(page, without), next, report, scope, rows.Any(r => r.Money.CostMinor is null));
+            var ranked = summary.Where(r => covered.Contains(r.Bucket)).ToList();
+            return new RetailPage<RetailBranchComparison>(new RetailBranchComparison(page, without), next, report, scope, ranked.Sum(r => r.Lines), ranked.Sum(r => r.CostLines));
         }, ct);
 
     // ---- retail_returns ----------------------------------------------------------------------------------------
@@ -315,7 +325,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
                 .ThenBy(r => groupBy == "day" ? 0 : -r.ReturnsMinor).ThenBy(r => r.Group, StringComparer.Ordinal).ToList();
             var (page, next) = PageOf(rows, cursor, limit, r => [r.Currency, r.Group]);
             var report = await FreshnessAsync(branches, period, staleAfter, token);
-            return new RetailPage<IReadOnlyList<RetailReturnRow>>(page, next, report, branches, false);
+            return new RetailPage<IReadOnlyList<RetailReturnRow>>(page, next, report, branches, 0, 0);
         }, ct);
 
     // ---- shared ------------------------------------------------------------------------------------------------
@@ -330,14 +340,18 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
     };
 
     /// <summary>Cost per (bucket, currency) from retail_sales_daily, only where every row of the group has a cost.</summary>
-    private async Task<Dictionary<(string, string), long?>> CostAsync(string bucket, Guid[]? itemIds, Guid[] branchIds, DatePeriod period, string? _, CancellationToken ct)
+    /// <summary>
+    /// Cost per (bucket, currency) from retail_sales_daily with the lines and the lines with a known cost; the cost is given only
+    /// when every line has one.
+    /// </summary>
+    private async Task<Dictionary<(string, string), (long? Cost, long Lines, long CostLines)>> CostAsync(string bucket, Guid[]? itemIds, Guid[] branchIds, DatePeriod period, string? _, CancellationToken ct)
     {
-        var sql = new Sql().Raw($"select {bucket} as bucket, d.currency, sum(d.cost_minor) as cost, count(*) as n, count(d.cost_minor) as nc from retail_sales_daily d where d.tenant_id = ")
+        var sql = new Sql().Raw($"select {bucket} as bucket, d.currency, sum(d.cost_minor) as cost, sum(d.lines) as n, sum(d.cost_lines) as nc from retail_sales_daily d where d.tenant_id = ")
             .P(TenantId).Raw(" and d.branch_id = any(").P(branchIds).Raw(") and d.sale_date between ").P(period.From).Raw(" and ").P(period.To);
         if (itemIds is not null) sql.Raw(" and d.item_id = any(").P(itemIds).Raw(")");
         sql.Raw($" group by {bucket}, d.currency");
         return (await db.Database.SqlQuery<CostRow>(sql.Build()).ToListAsync(ct))
-            .ToDictionary(r => (r.Bucket, r.Currency), r => r.N > 0 && r.N == r.Nc ? (long?)r.Cost : null);
+            .ToDictionary(r => (r.Bucket, r.Currency), r => (r.N > 0 && r.N == r.Nc ? (long?)r.Cost : null, r.N, r.Nc));
     }
 
     private async Task<IReadOnlyList<RetailBranch>> BranchesAsync(string? branch, CancellationToken ct) =>
@@ -397,6 +411,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
         public long Receipts { get; set; }
         public long ReturnReceipts { get; set; }
         public long Lines { get; set; }
+        public long CostLines { get; set; }
         public long Days { get; set; }
     }
 

@@ -3947,6 +3947,10 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnName("currency")
                         .IsFixedLength();
 
+                    b.Property<int>("CostLines")
+                        .HasColumnType("integer")
+                        .HasColumnName("cost_lines");
+
                     b.Property<long?>("CostMinor")
                         .HasColumnType("bigint")
                         .HasColumnName("cost_minor");
@@ -3996,6 +4000,10 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnType("character(3)")
                         .HasColumnName("currency")
                         .IsFixedLength();
+
+                    b.Property<int>("CostLines")
+                        .HasColumnType("integer")
+                        .HasColumnName("cost_lines");
 
                     b.Property<int>("Lines")
                         .HasColumnType("integer")

@@ -4781,3 +4781,28 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129170544_RetailCostLines') THEN
+    ALTER TABLE retail_sales_daily_branch ADD cost_lines integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129170544_RetailCostLines') THEN
+    ALTER TABLE retail_sales_daily ADD cost_lines integer NOT NULL DEFAULT 0;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129170544_RetailCostLines') THEN
+    INSERT INTO __ef_migrations_history (migration_id, product_version)
+    VALUES ('20261129170544_RetailCostLines', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+

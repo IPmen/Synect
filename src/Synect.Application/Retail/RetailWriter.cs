@@ -504,6 +504,7 @@ public sealed class RetailWriter(
                 ReturnsQty = -g.Where(l => docs[l.DocumentId].DocKind != RetailDocKind.Sale).Sum(l => l.Quantity),
                 ReturnsMinor = -g.Where(l => docs[l.DocumentId].DocKind != RetailDocKind.Sale).Sum(l => l.AmountMinor),
                 Lines = g.Count(),
+                CostLines = g.Count(l => l.CostMinor is not null),
             }).ToList();
             var branch = counted.GroupBy(l => (l.BranchId, l.SaleDate, l.Currency)).Select(g => new RetailSalesDailyBranch
             {
@@ -513,6 +514,7 @@ public sealed class RetailWriter(
                 ReturnsMinor = -g.Where(l => docs[l.DocumentId].DocKind != RetailDocKind.Sale).Sum(l => l.AmountMinor),
                 ReturnsReceipts = g.Where(l => docs[l.DocumentId].DocKind != RetailDocKind.Sale).Select(l => l.DocumentId).Distinct().Count(),
                 Lines = g.Count(),
+                CostLines = g.Count(l => l.CostMinor is not null),
             }).ToList();
 
             var oldDaily = (await _db.RetailSalesDaily.Where(x => branchIds.Contains(x.BranchId) && days.Contains(x.SaleDate)).ToListAsync(ct))
@@ -522,7 +524,7 @@ public sealed class RetailWriter(
                 if (oldDaily.Remove((row.BranchId, row.SaleDate, row.ItemId, row.Currency), out var cur))
                 {
                     cur.Qty = row.Qty; cur.RevenueMinor = row.RevenueMinor; cur.CostMinor = row.CostMinor;
-                    cur.ReturnsQty = row.ReturnsQty; cur.ReturnsMinor = row.ReturnsMinor; cur.Lines = row.Lines;
+                    cur.ReturnsQty = row.ReturnsQty; cur.ReturnsMinor = row.ReturnsMinor; cur.Lines = row.Lines; cur.CostLines = row.CostLines;
                 }
                 else _db.RetailSalesDaily.Add(row);
             }
@@ -535,7 +537,7 @@ public sealed class RetailWriter(
                 if (oldBranch.Remove((row.BranchId, row.SaleDate, row.Currency), out var cur))
                 {
                     cur.RevenueMinor = row.RevenueMinor; cur.Receipts = row.Receipts; cur.ReturnsMinor = row.ReturnsMinor;
-                    cur.ReturnsReceipts = row.ReturnsReceipts; cur.Lines = row.Lines;
+                    cur.ReturnsReceipts = row.ReturnsReceipts; cur.Lines = row.Lines; cur.CostLines = row.CostLines;
                 }
                 else _db.RetailSalesDailyBranch.Add(row);
             }

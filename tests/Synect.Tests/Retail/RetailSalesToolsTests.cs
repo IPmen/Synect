@@ -115,6 +115,24 @@ public sealed class RetailSalesFixture : IAsyncLifetime
         return rows;
     }
 
+    /// <summary>Lines and lines with a cost of the period, counted on the receipt lines.</summary>
+    public async Task<(long Lines, long CostLines)> CostLinesAsync(DateOnly from, DateOnly to)
+    {
+        await using var connection = new NpgsqlConnection(Inner.Postgres.AdminDbConnectionString);
+        await connection.OpenAsync();
+        const string sql =
+            "select count(*), count(l.cost_minor) from retail_sale_lines l " +
+            "join retail_sale_documents d on d.tenant_id = l.tenant_id and d.sale_date = l.sale_date and d.id = l.document_id " +
+            "where l.tenant_id = @t and not l.is_deleted and not d.is_deleted and l.sale_date between @f and @to";
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("t", Tenant);
+        command.Parameters.AddWithValue("f", from);
+        command.Parameters.AddWithValue("to", to);
+        await using var reader = await command.ExecuteReaderAsync();
+        await reader.ReadAsync();
+        return (reader.GetInt64(0), reader.GetInt64(1));
+    }
+
     public ValueTask DisposeAsync() => Inner.DisposeAsync();
 }
 
@@ -155,7 +173,40 @@ public sealed class RetailSalesToolsTests(RetailSalesFixture f) : IClassFixture<
         // Some UZS sales have no cost: no cost or margin for UZS, and the note says so; USD has its cost.
         Assert.Equal(JsonValueKind.Null, totals["UZS"].GetProperty("cost").ValueKind);
         Assert.Equal(1_00, Minor(totals["USD"], "margin"));
-        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Cost and margin are not shown", StringComparison.Ordinal));
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Cost is known for", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Cost and margin only when the cost is known for every line: 6 November (A2, both lines with a cost) has them; 3 November
+    /// (A1, one line of two with a cost) has not, and neither has a period with both days; the note counts the lines.
+    /// </summary>
+    [Fact]
+    public async Task Cost_and_margin_need_the_cost_of_every_line_of_the_period()
+    {
+        Require();
+        var full = await f.CallAsync("retail_sales_summary", new { from = "2026-11-06", to = "2026-11-06", group_by = "day" });
+        var fullUzs = Assert.Single(full.GetProperty("data").GetProperty("totals").EnumerateArray()).GetProperty("money");
+        Assert.Equal(320_00, Minor(fullUzs, "cost"));
+        Assert.Equal(530_00 - 320_00, Minor(fullUzs, "margin"));
+        Assert.DoesNotContain(full.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Cost is known", StringComparison.Ordinal));
+
+        var partial = await f.CallAsync("retail_sales_summary", new { from = "2026-11-03", to = "2026-11-03", branch = "A1" });
+        Assert.Equal(JsonValueKind.Null, partial.GetProperty("data").GetProperty("totals")[0].GetProperty("money").GetProperty("cost").ValueKind);
+        Assert.Contains(partial.GetProperty("notes").EnumerateArray(), n => n.GetString() == "Cost is known for 1 of 2 sale lines: cost and margin are shown only where it is known for every line.");
+
+        // Two days, one with a full and one with a partial cost: no cost for the period total; the day rows follow their own lines.
+        var both = await f.CallAsync("retail_sales_summary", new { from = "2026-11-03", to = "2026-11-06", group_by = "day" });
+        var uzs = both.GetProperty("data").GetProperty("totals").EnumerateArray().Single(t => t.GetProperty("money").GetProperty("currency").GetString() == "UZS");
+        Assert.Equal(JsonValueKind.Null, uzs.GetProperty("money").GetProperty("cost").ValueKind);
+        var day6 = both.GetProperty("data").GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("bucket").GetString() == "2026-11-06");
+        Assert.Equal(320_00, Minor(day6.GetProperty("money"), "cost"));
+        var (lines, costLines) = await f.CostLinesAsync(new DateOnly(2026, 11, 3), new DateOnly(2026, 11, 6));
+        Assert.Contains(both.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith($"Cost is known for {costLines} of {lines} sale lines", StringComparison.Ordinal));
+
+        // The aggregates count the lines with a cost exactly.
+        var aggregate = await f.Host.QueryAsync(f.Tenant, db => db.RetailSalesDaily.Where(d => d.SaleDate >= new DateOnly(2026, 11, 3)).Select(d => new { d.Lines, d.CostLines }).ToListAsync());
+        Assert.Equal(lines, aggregate.Sum(a => a.Lines));
+        Assert.Equal(costLines, aggregate.Sum(a => a.CostLines));
     }
 
     [Fact]

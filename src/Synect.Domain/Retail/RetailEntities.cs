@@ -163,6 +163,10 @@ public class RetailSalesDaily : ITenantOwned
     public decimal ReturnsQty { get; set; }
     public long ReturnsMinor { get; set; }
     public int Lines { get; set; }
+
+    /// <summary>Lines with a known cost; <see cref="CostMinor"/> is complete only when it equals <see cref="Lines"/>.</summary>
+    public int CostLines { get; set; }
+
     public string Currency { get; set; } = string.Empty;
 }
 
@@ -178,6 +182,9 @@ public class RetailSalesDailyBranch : ITenantOwned
     public long ReturnsMinor { get; set; }
     public int ReturnsReceipts { get; set; }
     public int Lines { get; set; }
+
+    /// <summary>Lines with a known cost (the cost itself is in retail_sales_daily).</summary>
+    public int CostLines { get; set; }
 }
 
 /// <summary>retail_item_branch_state: last sale, 30/90-day sales and stock cover of an item in a pharmacy (aggregate).</summary>

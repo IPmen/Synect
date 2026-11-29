@@ -35,7 +35,6 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
 
     private static IReadOnlyDictionary<string, string> Values(IEnumerable<string> values) => values.ToDictionary(v => v, v => v, StringComparer.Ordinal);
 
-    private const string CostNote = "Cost and margin are not shown for some rows: the pharmacy software sent no cost for their sales.";
 
     [McpServerTool(Name = SalesSummary, Title = "Pharmacy sales summary", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Sales of the organization's pharmacies for a period, per day, week (Monday to Sunday), month or pharmacy, per currency: net revenue, " +
@@ -218,7 +217,9 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
     }).ToList();
 
     private static IReadOnlyList<string> Notes<T>(RetailPage<T> r, params string?[] more) =>
-        [.. r.Freshness.Notes, .. (r.CostMissing ? [CostNote] : Array.Empty<string>()), .. more.Where(m => m is not null).Select(m => m!)];
+        [.. r.Freshness.Notes,
+         .. (r.CostMissing ? [$"Cost is known for {r.CostLines} of {r.Lines} sale lines: cost and margin are shown only where it is known for every line."] : Array.Empty<string>()),
+         .. more.Where(m => m is not null).Select(m => m!)];
 
     private static async Task<T> Call<T>(Func<Task<T>> query)
     {
