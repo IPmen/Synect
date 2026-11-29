@@ -1,2 +1,4 @@
 # Files that run or are read on the Linux server keep LF line endings on every checkout.
 deploy/** text eol=lf
+# Test snapshots are compared byte for byte by people and tools: LF on every checkout.
+tests/**/Snapshots/** text eol=lf
