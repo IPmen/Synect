@@ -3681,6 +3681,10 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("connection_id");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<string>("DataGroup")
                         .HasColumnType("text")
                         .HasColumnName("data_group");
@@ -3705,8 +3709,11 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("loaded_through_date");
 
-                    b.HasKey("TenantId", "ConnectionId", "DataGroup")
+                    b.HasKey("TenantId", "ConnectionId", "BranchId", "DataGroup")
                         .HasName("pk_retail_load_state");
+
+                    b.HasIndex("TenantId", "BranchId")
+                        .HasDatabaseName("ix_retail_load_state_tenant_id_branch_id");
 
                     b.ToTable("retail_load_state", (string)null);
                 });
@@ -5012,6 +5019,13 @@ namespace Synect.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Synect.Domain.Retail.RetailLoadState", b =>
                 {
+                    b.HasOne("Synect.Domain.Retail.RetailBranch", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_retail_load_state_retail_branches_tenant_id_branch_id");
+
                     b.HasOne("Synect.Domain.Sync.Connection", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "ConnectionId")

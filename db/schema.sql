@@ -4728,3 +4728,56 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129074107_RetailLoadStatePerBranch') THEN
+    DELETE FROM retail_load_state;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129074107_RetailLoadStatePerBranch') THEN
+    ALTER TABLE retail_load_state DROP CONSTRAINT pk_retail_load_state;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129074107_RetailLoadStatePerBranch') THEN
+    ALTER TABLE retail_load_state ADD branch_id uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129074107_RetailLoadStatePerBranch') THEN
+    ALTER TABLE retail_load_state ADD CONSTRAINT pk_retail_load_state PRIMARY KEY (tenant_id, connection_id, branch_id, data_group);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129074107_RetailLoadStatePerBranch') THEN
+    CREATE INDEX ix_retail_load_state_tenant_id_branch_id ON retail_load_state (tenant_id, branch_id);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129074107_RetailLoadStatePerBranch') THEN
+    ALTER TABLE retail_load_state ADD CONSTRAINT fk_retail_load_state_retail_branches_tenant_id_branch_id FOREIGN KEY (tenant_id, branch_id) REFERENCES retail_branches (tenant_id, id) ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM __ef_migrations_history WHERE "migration_id" = '20261129074107_RetailLoadStatePerBranch') THEN
+    INSERT INTO __ef_migrations_history (migration_id, product_version)
+    VALUES ('20261129074107_RetailLoadStatePerBranch', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+

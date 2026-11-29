@@ -169,8 +169,9 @@ internal sealed class RetailLoadStateConfiguration : IEntityTypeConfiguration<Re
     public void Configure(EntityTypeBuilder<RetailLoadState> b)
     {
         b.ToTable("retail_load_state");
-        b.HasKey(e => new { e.TenantId, e.ConnectionId, e.DataGroup });
+        b.HasKey(e => new { e.TenantId, e.ConnectionId, e.BranchId, e.DataGroup });
         // Like ingest_freshness: the state goes with its connection.
         b.ReferencesConnection(e => new { e.TenantId, e.ConnectionId }, DeleteBehavior.Cascade);
+        b.ReferencesBranch(e => new { e.TenantId, e.BranchId });
     }
 }

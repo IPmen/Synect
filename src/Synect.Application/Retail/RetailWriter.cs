@@ -88,7 +88,10 @@ public sealed class RetailWriter(
         private readonly RetailWriteResult _r = new();
         private readonly HashSet<(Guid, DateOnly)> _affected = [];
         private readonly HashSet<Guid> _branchesOfLoad = [];
-        private readonly Dictionary<string, string> _groupError = new(StringComparer.Ordinal);
+        // First reason per (load group, pharmacy); a null pharmacy means every pharmacy of the group in this load.
+        private readonly Dictionary<(string Group, Guid? Branch), string> _groupError = [];
+        private readonly Dictionary<Guid, DateOnly> _stockThrough = [];
+        private readonly HashSet<Guid> _salesBranches = [];
         private Dictionary<string, RetailBranch> _branches = new(StringComparer.Ordinal);
         private Dictionary<string, RetailItem> _items = new(StringComparer.Ordinal);
         private Connection _connection = null!;
@@ -118,7 +121,7 @@ public sealed class RetailWriter(
             if (p.SkippedBeforeWrite > 0)
             {
                 _r.Rejected.Add(new RetailRejectedRow("package", p.SkippedBeforeWrite.ToString(System.Globalization.CultureInfo.InvariantCulture), RetailReasons.SkippedBeforeWrite));
-                _groupError.TryAdd(GroupItems, RetailReasons.SkippedBeforeWrite);
+                _groupError.TryAdd((GroupItems, null), RetailReasons.SkippedBeforeWrite);
             }
             await LoadStateAsync(ct);
 
@@ -133,11 +136,12 @@ public sealed class RetailWriter(
             return _r;
         }
 
-        private void Reject(string group, string key, string reason)
+        /// <param name="branch">The pharmacy the row belongs to, when known: only its load state gets the error.</param>
+        private void Reject(string group, string key, string reason, Guid? branch = null)
         {
             _r.Rejected.Add(new RetailRejectedRow(group, key, reason));
             var loadGroup = group is "branches" or "items" or "prices" ? GroupItems : group;
-            _groupError.TryAdd(loadGroup, reason);
+            _groupError.TryAdd((loadGroup, branch), reason);
         }
 
         // ---- Pharmacies ------------------------------------------------------------------------------------------
@@ -246,10 +250,10 @@ public sealed class RetailWriter(
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
         }
 
-        private RetailItem? Item(string group, string key, string sourceId)
+        private RetailItem? Item(string group, string key, string sourceId, Guid? branch = null)
         {
             if (_items.TryGetValue(sourceId, out var i)) return i;
-            Reject(group, key, RetailReasons.UnknownItem);
+            Reject(group, key, RetailReasons.UnknownItem, branch);
             return null;
         }
 
@@ -264,13 +268,13 @@ public sealed class RetailWriter(
                 var key = $"{price.BranchCode}/{price.ItemSourceId}";
                 if (!seen.Add((price.BranchCode, price.ItemSourceId))) { Reject("prices", key, RetailReasons.Duplicate); continue; }
                 if (!RetailMoney.IsCurrency(price.Currency)) { Reject("prices", key, RetailReasons.InvalidCurrency); continue; }
-                if (Branch("prices", key, price.BranchCode) is not { } b || Item("prices", key, price.ItemSourceId) is not { } item) continue;
+                if (Branch("prices", key, price.BranchCode) is not { } b || Item("prices", key, price.ItemSourceId, b.Id) is not { } item) continue;
                 _branchesOfLoad.Add(b.Id);
                 var priceMinor = Math.Abs(price.PriceMinor);
                 if (current.TryGetValue((b.Id, item.Id), out var cur))
                 {
                     if (cur.PriceMinor == priceMinor && cur.Currency == price.Currency) continue;
-                    if (price.ValidFrom <= cur.ValidFrom) { Reject("prices", key, RetailReasons.PriceNotNewer); continue; }
+                    if (price.ValidFrom <= cur.ValidFrom) { Reject("prices", key, RetailReasons.PriceNotNewer, b.Id); continue; }
                     cur.ValidTo = price.ValidFrom.ToUniversalTime();
                     _r.Updated++;
                 }
@@ -299,18 +303,19 @@ public sealed class RetailWriter(
                 foreach (var row in snapshot.Rows)
                 {
                     var key = $"{snapshot.BranchCode}/{row.ItemSourceId}";
-                    if (row.Currency is not null && !RetailMoney.IsCurrency(row.Currency)) { Reject("stock", key, RetailReasons.InvalidCurrency); continue; }
-                    if (row.CostMinor is not null && row.Currency is null) { Reject("stock", key, RetailReasons.InvalidCurrency); continue; }
-                    if (Item("stock", key, row.ItemSourceId) is not { } item) continue;
-                    if (!desired.TryAdd(item.Id, row)) { Reject("stock", key, RetailReasons.Duplicate); keepItems.Add(item.Id); }
+                    if (row.Currency is not null && !RetailMoney.IsCurrency(row.Currency)) { Reject("stock", key, RetailReasons.InvalidCurrency, b.Id); continue; }
+                    if (row.CostMinor is not null && row.Currency is null) { Reject("stock", key, RetailReasons.InvalidCurrency, b.Id); continue; }
+                    if (Item("stock", key, row.ItemSourceId, b.Id) is not { } item) continue;
+                    if (!desired.TryAdd(item.Id, row)) { Reject("stock", key, RetailReasons.Duplicate, b.Id); keepItems.Add(item.Id); }
                 }
 
                 var existing = await _db.RetailStock.Where(s => s.ConnectionId == _connection.Id && s.BranchId == b.Id).ToListAsync(ct);
-                if (desired.Count == 0) { Reject("stock", snapshot.BranchCode, RetailReasons.EmptySnapshot); continue; }
+                _stockThrough[b.Id] = DateOnly.FromDateTime(snapshot.AsOf.ToOffset(_o.DayOffset).DateTime);
+                if (desired.Count == 0) { Reject("stock", snapshot.BranchCode, RetailReasons.EmptySnapshot, b.Id); continue; }
                 var toDelete = existing.Where(s => !desired.ContainsKey(s.ItemId) && !keepItems.Contains(s.ItemId)).ToList();
                 if (existing.Count >= _o.StockDeleteGuardMinRows && toDelete.Count > _o.MaxStockDeleteShare * existing.Count)
                 {
-                    Reject("stock", snapshot.BranchCode, RetailReasons.MassDelete);
+                    Reject("stock", snapshot.BranchCode, RetailReasons.MassDelete, b.Id);
                     continue;
                 }
 
@@ -349,7 +354,7 @@ public sealed class RetailWriter(
             if (s.From > s.To) throw new ArgumentException("The sales window ends before it starts.");
             var covered = new Dictionary<string, RetailBranch>(StringComparer.Ordinal);
             foreach (var code in s.BranchCodes.Distinct(StringComparer.Ordinal))
-                if (Branch("sales", code, code) is { } b) { covered[code] = b; _branchesOfLoad.Add(b.Id); }
+                if (Branch("sales", code, code) is { } b) { covered[code] = b; _branchesOfLoad.Add(b.Id); _salesBranches.Add(b.Id); }
             var coveredIds = covered.Values.Select(b => b.Id).ToList();
 
             var existingDocs = await _db.RetailSaleDocuments
@@ -371,8 +376,8 @@ public sealed class RetailWriter(
                     Reject("sales", d.SourceId, _branches.ContainsKey(d.BranchCode) ? RetailReasons.BranchNotInWindow : RetailReasons.UnknownBranch);
                     continue;
                 }
-                if (d.SaleDate < s.From || d.SaleDate > s.To) { Reject("sales", d.SourceId, RetailReasons.OutsideWindow); continue; }
-                if (!RetailMoney.IsCurrency(d.Currency)) { Reject("sales", d.SourceId, RetailReasons.InvalidCurrency); continue; }
+                if (d.SaleDate < s.From || d.SaleDate > s.To) { Reject("sales", d.SourceId, RetailReasons.OutsideWindow, b.Id); continue; }
+                if (!RetailMoney.IsCurrency(d.Currency)) { Reject("sales", d.SourceId, RetailReasons.InvalidCurrency, b.Id); continue; }
                 var total = RetailSigns.Apply(d.Kind, d.TotalMinor);
                 if (docsByKey.TryGetValue((d.SourceId, d.SaleDate), out var doc))
                 {
@@ -416,8 +421,8 @@ public sealed class RetailWriter(
                 if (!seenLines.Add(l.SourceLineId)) { Reject("sales", l.SourceLineId, RetailReasons.Duplicate); continue; }
                 // A line belongs to a receipt of this package: every receipt of the window is in it.
                 if (!packageDocs.TryGetValue(l.DocumentSourceId, out var doc)) { Reject("sales", l.SourceLineId, RetailReasons.UnknownDocument); continue; }
-                if (Item("sales", l.SourceLineId, l.ItemSourceId) is not { } item) continue;
-                if (l.Currency != doc.Currency) { Reject("sales", l.SourceLineId, RetailReasons.CurrencyDiffers); continue; }
+                if (Item("sales", l.SourceLineId, l.ItemSourceId, doc.BranchId) is not { } item) continue;
+                if (l.Currency != doc.Currency) { Reject("sales", l.SourceLineId, RetailReasons.CurrencyDiffers, doc.BranchId); continue; }
                 var kind = doc.DocKind;
                 var quantity = RetailSigns.Apply(kind, l.Quantity);
                 var amount = RetailSigns.Apply(kind, l.AmountMinor);
@@ -592,24 +597,32 @@ public sealed class RetailWriter(
 
         // ---- Load state ------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// retail_load_state per (connection, pharmacy, group): items for every pharmacy of the connection (items may be common
+        /// to them), stock for every pharmacy with a snapshot, sales for the pharmacies of the window. A pharmacy whose rows were
+        /// rejected (or a whole group, when the row names no pharmacy) gets the error; the others of the same load succeed.
+        /// </summary>
         private async Task LoadStateAsync(CancellationToken ct)
         {
-            var groups = new List<(string Group, DateOnly? Through)>();
             var today = DateOnly.FromDateTime(_now.ToOffset(_o.DayOffset).DateTime);
-            if (p.Branches.Count + p.Items.Count + p.Prices.Count > 0 || p.SkippedBeforeWrite > 0) groups.Add((GroupItems, today));
-            if (p.Stock.Count > 0) groups.Add((GroupStock, DateOnly.FromDateTime(p.Stock.Max(s => s.AsOf).ToOffset(_o.DayOffset).DateTime)));
-            if (p.Sales is { } s) groups.Add((GroupSales, s.To));
+            var targets = new List<(string Group, Guid Branch, DateOnly? Through)>();
+            if (p.Branches.Count + p.Items.Count + p.Prices.Count > 0 || p.SkippedBeforeWrite > 0)
+                targets.AddRange(_branches.Values.Select(b => (GroupItems, b.Id, (DateOnly?)today)));
+            targets.AddRange(_stockThrough.Select(x => (GroupStock, x.Key, (DateOnly?)x.Value)));
+            if (p.Sales is { } s) targets.AddRange(_salesBranches.Select(b => (GroupSales, b, (DateOnly?)s.To)));
+            if (targets.Count == 0) return;
             var existing = await _db.RetailLoadState.Where(x => x.ConnectionId == _connection.Id).ToListAsync(ct);
-            foreach (var (group, through) in groups)
+            foreach (var (group, branch, through) in targets)
             {
-                var state = existing.SingleOrDefault(x => x.DataGroup == group);
+                var state = existing.SingleOrDefault(x => x.BranchId == branch && x.DataGroup == group);
                 if (state is null)
                 {
-                    state = new RetailLoadState { TenantId = tenantId, ConnectionId = _connection.Id, DataGroup = group };
+                    state = new RetailLoadState { TenantId = tenantId, ConnectionId = _connection.Id, BranchId = branch, DataGroup = group };
                     _db.RetailLoadState.Add(state);
+                    existing.Add(state);
                 }
                 state.LastAttemptAt = _now;
-                if (_groupError.TryGetValue(group, out var error)) state.LastErrorCode = error;
+                if (_groupError.TryGetValue((group, branch), out var error) || _groupError.TryGetValue((group, null), out error)) state.LastErrorCode = error;
                 else
                 {
                     state.LastErrorCode = null;

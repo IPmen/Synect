@@ -325,7 +325,9 @@ public abstract class RetailWriterTestsBase
         var run = await Host.QueryAsync(o.Tenant, db => db.SyncRuns.SingleAsync(r => r.Id == result.SyncRunId));
         Assert.False(run.IsComplete);
         Assert.Equal(SyncRunResult.Succeeded, run.Result);
-        var states = await Host.QueryAsync(o.Tenant, db => db.RetailLoadState.Where(s => s.ConnectionId == o.Conn).ToListAsync());
+        // retail_load_state is per pharmacy: A1 (the orphan item line is on its receipt d1).
+        var a1 = await Host.QueryAsync(o.Tenant, db => db.RetailBranches.Where(b => b.Code == "A1").Select(b => b.Id).SingleAsync());
+        var states = await Host.QueryAsync(o.Tenant, db => db.RetailLoadState.Where(s => s.ConnectionId == o.Conn && s.BranchId == a1).ToListAsync());
         Assert.Equal(RetailReasons.UnknownItem, states.Single(s => s.DataGroup == RetailWriter.GroupSales).LastErrorCode);
         Assert.Null(states.Single(s => s.DataGroup == RetailWriter.GroupSales).LoadedThroughDate);
         Assert.Null(states.Single(s => s.DataGroup == RetailWriter.GroupStock).LastErrorCode);
@@ -409,10 +411,66 @@ public abstract class RetailWriterTestsBase
         var connection = await Host.QueryAsync(o.Tenant, db => db.Connections.SingleAsync(c => c.Id == o.Conn));
         Assert.NotNull(connection.LastSuccessfulSyncAt);
         Assert.Equal(0, connection.ConsecutiveFailures);
-        var sales = await Host.QueryAsync(o.Tenant, db => db.RetailLoadState.SingleAsync(s => s.ConnectionId == o.Conn && s.DataGroup == RetailWriter.GroupSales));
+        var a1 = await Host.QueryAsync(o.Tenant, db => db.RetailBranches.Where(b => b.Code == "A1").Select(b => b.Id).SingleAsync());
+        var sales = await Host.QueryAsync(o.Tenant, db => db.RetailLoadState.SingleAsync(s => s.ConnectionId == o.Conn && s.BranchId == a1 && s.DataGroup == RetailWriter.GroupSales));
         Assert.Equal(Day, sales.LoadedThroughDate);
         Assert.NotNull(sales.LastSuccessAt);
         Assert.Null(sales.LastErrorCode);
+    }
+
+    /// <summary>
+    /// A chain's central database: one connection, three pharmacies. A2's stock snapshot is empty and A3's receipt has a line
+    /// with an unknown item: only their states fail, A1's succeed, and the freshness of each pharmacy follows its own state.
+    /// </summary>
+    [Fact]
+    public async Task In_a_central_database_the_load_state_and_the_freshness_are_per_pharmacy()
+    {
+        Require();
+        var o = await OrgAsync("Central");
+        var result = await WriteAsync(o.Tenant, new RetailPackage
+        {
+            ConnectionId = o.Conn,
+            Branches = [new RetailBranchInput("A1", "Аптека 1"), new RetailBranchInput("A2", "Аптека 2"), new RetailBranchInput("A3", "Аптека 3")],
+            Items = Items(),
+            Stock = [new RetailStockSnapshot("A1", T(Day), [new RetailStockRow("i1", 3m)]), new RetailStockSnapshot("A2", T(Day), [])],
+            Sales = new RetailSalesInput(Day, Day, ["A1", "A2", "A3"])
+            {
+                Documents = [new RetailDocumentInput("c1", "A1", Day, T(Day), RetailDocKind.Sale, 10_00, "UZS"), new RetailDocumentInput("c3", "A3", Day, T(Day), RetailDocKind.Sale, 10_00, "UZS")],
+                Lines = [new RetailLineInput("c1l", "c1", "i1", 1m, 10_00, 10_00, "UZS"), new RetailLineInput("c3l", "c3", "nope", 1m, 10_00, 10_00, "UZS")],
+            },
+        });
+        Assert.False(result.IsComplete);
+
+        var states = await Host.QueryAsync(o.Tenant, db => db.RetailLoadState.Where(s => s.ConnectionId == o.Conn)
+            .Join(db.RetailBranches, s => s.BranchId, b => b.Id, (s, b) => new { b.Code, s.DataGroup, s.LastErrorCode, s.LastSuccessAt }).ToListAsync());
+        string? Error(string code, string group) => states.Single(s => s.Code == code && s.DataGroup == group).LastErrorCode;
+        Assert.Null(Error("A1", RetailWriter.GroupStock));
+        Assert.Equal(RetailReasons.EmptySnapshot, Error("A2", RetailWriter.GroupStock));
+        Assert.DoesNotContain(states, s => s.Code == "A3" && s.DataGroup == RetailWriter.GroupStock);
+        Assert.Null(Error("A1", RetailWriter.GroupSales));
+        Assert.Null(Error("A2", RetailWriter.GroupSales));
+        Assert.Equal(RetailReasons.UnknownItem, Error("A3", RetailWriter.GroupSales));
+        Assert.All(states.Where(s => s.DataGroup == RetailWriter.GroupItems), s => Assert.Null(s.LastErrorCode));
+
+        var report = await Host.InTenantAsync(o.Tenant, async sp =>
+        {
+            var db = sp.GetRequiredService<ISynectDbContext>();
+            return await db.InTransactionAsync(async ct =>
+            {
+                var branches = await db.RetailBranches.Where(b => b.ConnectionId == o.Conn).ToListAsync(ct);
+                var inputs = await Synect.Application.Retail.Queries.RetailFreshness.LoadAsync(db, branches, ct);
+                return Synect.Application.Retail.Queries.RetailFreshness.Evaluate(inputs, [RetailWriter.GroupStock, RetailWriter.GroupSales], null, null,
+                    Host.Time.GetUtcNow(), TimeSpan.FromHours(36));
+            }, CancellationToken.None);
+        });
+        string State(string code, string group) => report.Entries.Single(e => e.Branch == code && e.Group == group).State;
+        Assert.Equal("fresh", State("A1", RetailWriter.GroupStock));
+        Assert.Equal("fresh", State("A1", RetailWriter.GroupSales));
+        Assert.Equal("load_failed", State("A2", RetailWriter.GroupStock));
+        Assert.Equal("fresh", State("A2", RetailWriter.GroupSales));
+        Assert.Equal("never_loaded", State("A3", RetailWriter.GroupStock));
+        Assert.Equal("load_failed", State("A3", RetailWriter.GroupSales));
+        Assert.StartsWith("Totals cover 1 of 3 pharmacies; not included: Аптека 2 (A2), Аптека 3 (A3).", report.Notes[0], StringComparison.Ordinal);
     }
 
     [Fact]

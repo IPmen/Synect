@@ -113,14 +113,15 @@ public static class RetailFreshness
     {
         var connectionIds = branches.Where(b => b.ConnectionId is not null).Select(b => b.ConnectionId!.Value).Distinct().ToList();
         var connections = await db.Connections.AsNoTracking().Where(c => connectionIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
+        // The state of each pharmacy: retail_load_state is kept per (connection, pharmacy, group).
         var states = (await db.RetailLoadState.AsNoTracking().Where(s => connectionIds.Contains(s.ConnectionId)).ToListAsync(ct))
-            .GroupBy(s => s.ConnectionId).ToDictionary(g => g.Key, g => (IReadOnlyDictionary<string, RetailLoadState>)g.ToDictionary(s => s.DataGroup, StringComparer.Ordinal));
+            .GroupBy(s => (s.ConnectionId, s.BranchId)).ToDictionary(g => g.Key, g => (IReadOnlyDictionary<string, RetailLoadState>)g.ToDictionary(s => s.DataGroup, StringComparer.Ordinal));
         var failed = (await db.SyncRuns.AsNoTracking().Where(r => connectionIds.Contains(r.ConnectionId) && r.Result == SyncRunResult.Failed)
                 .Select(r => new { r.ConnectionId, r.FinishedAt }).ToListAsync(ct))
             .GroupBy(r => r.ConnectionId).ToDictionary(g => g.Key, g => g.Max(r => r.FinishedAt));
         var empty = new Dictionary<string, RetailLoadState>(StringComparer.Ordinal);
         return branches.Select(b => b.ConnectionId is { } c
-                ? new RetailFreshnessInput(b, connections.GetValueOrDefault(c), states.GetValueOrDefault(c) ?? empty, failed.GetValueOrDefault(c))
+                ? new RetailFreshnessInput(b, connections.GetValueOrDefault(c), states.GetValueOrDefault((c, b.Id)) ?? empty, failed.GetValueOrDefault(c))
                 : new RetailFreshnessInput(b, null, empty, null))
             .ToList();
     }

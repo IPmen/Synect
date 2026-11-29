@@ -60,7 +60,7 @@ public abstract class RetailTablesTestsBase
             db.RetailSalesDaily.Add(new RetailSalesDaily { TenantId = tenant, BranchId = branch.Id, SaleDate = Day, ItemId = item.Id, Qty = 1m, RevenueMinor = 1_250_000, Lines = 1, Currency = "UZS" });
             db.RetailSalesDailyBranch.Add(new RetailSalesDailyBranch { TenantId = tenant, BranchId = branch.Id, SaleDate = Day, Currency = "UZS", RevenueMinor = 1_250_000, Receipts = 1, Lines = 1 });
             db.RetailItemBranchState.Add(new RetailItemBranchState { TenantId = tenant, BranchId = branch.Id, ItemId = item.Id, LastSaleDate = Day, Qty30d = 1m, Qty90d = 1m, Revenue30dMinor = 1_250_000, Currency = "UZS" });
-            db.RetailLoadState.Add(new RetailLoadState { TenantId = tenant, ConnectionId = connection, DataGroup = "sales", LoadedThroughDate = Day, LastSuccessAt = now });
+            db.RetailLoadState.Add(new RetailLoadState { TenantId = tenant, ConnectionId = connection, BranchId = branch.Id, DataGroup = "sales", LoadedThroughDate = Day, LastSuccessAt = now });
             await db.InTransactionAsync(ct => db.SaveChangesAsync(ct), CancellationToken.None);
             return new Seeded(tenant, connection, other, branch.Id, item.Id, document.Id);
         });

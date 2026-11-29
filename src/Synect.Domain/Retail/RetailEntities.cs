@@ -204,6 +204,12 @@ public class RetailLoadState : ITenantOwned
     public Guid TenantId { get; set; }
     public Guid ConnectionId { get; set; }
 
+    /// <summary>
+    /// Pharmacy of the state: one row per pharmacy and group, so that a chain's central database (one connection, many
+    /// pharmacies) shows which pharmacies loaded; a connection of one pharmacy has one row per group, as before.
+    /// </summary>
+    public Guid BranchId { get; set; }
+
     /// <summary>Data group (e.g. items, prices, stock, sales); free text of the loader.</summary>
     public string DataGroup { get; set; } = string.Empty;
 
