@@ -23,6 +23,23 @@ public sealed class RetailMcpModule : ISynectModule
     public IReadOnlyList<AdapterKind> AdapterKinds => [AdapterKind.Retail];
 
     public void ConfigureServices(IServiceCollection services) => services.AddSynectRetail();
+
+    private const string Freshness = "Read retail_freshness first: name the pharmacies without data and say \"по N из M аптек\" when a total leaves some out.";
+
+    /// <summary>The presentation of every retail tool (the core tools keep theirs in AnswerFormats.ByTool).</summary>
+    public IReadOnlyDictionary<string, ModuleAnswerFormat> AnswerFormats => new Dictionary<string, ModuleAnswerFormat>(StringComparer.Ordinal)
+    {
+        [RetailTools.FindItems] = new("table", "fact", ShowRows: 10, Hint: "Name, form, dosage and pack of each item; say which pharmacy has it."),
+        [RetailTools.Prices] = new("comparison", "fact", ShowRows: 10, Hint: "Price per pharmacy with the date of the last change, then the spread per currency."),
+        [RetailSalesTools.SalesSummary] = new("chart", "fact", Chart: "line", Hint: "The net revenue of the period per currency first, sales and returns apart; margin only when shown. " + Freshness),
+        [RetailSalesTools.TopItems] = new("chart", "fact", Chart: "bar", ShowRows: 10, Hint: "Ranked within each currency; for bottom say these items are in stock. " + Freshness),
+        [RetailSalesTools.ItemSales] = new("chart", "fact", Chart: "line", Hint: "Quantity and net revenue per period; returns apart. " + Freshness),
+        [RetailSalesTools.CompareBranches] = new("comparison", "fact", ShowRows: 10, Hint: "Rank and share of each pharmacy per currency; list the pharmacies without data apart, never as zero. " + Freshness),
+        [RetailSalesTools.Returns] = new("table", "fact", ShowRows: 10, Hint: "Returned amount and its share of sales per currency. " + Freshness),
+        [RetailStockTools.Stock] = new("table", "fact", ShowRows: 10, Hint: "Quantity as of the snapshot time (as_of), not 'now'; value per currency. " + Freshness),
+        [RetailStockTools.StaleStock] = new("issues", "estimate", ShowRows: 5, Hint: "Never call an item illiquid without \"по данным кассы за N дней\"; is_history_short is not stale; counted from reference_date. " + Freshness),
+        [RetailStockTools.StockCover] = new("table", "estimate", ShowRows: 10, Hint: "Days of stock as an estimate from the average sales of the loaded window; no number for no_sales_in_window. " + Freshness),
+    };
 }
 
 internal static class RetailText

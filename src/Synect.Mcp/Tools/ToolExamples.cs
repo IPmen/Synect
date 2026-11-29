@@ -10,6 +10,17 @@ public static class ToolExamples
 {
     public static readonly IReadOnlyDictionary<string, string> Uzbek = new Dictionary<string, string>(StringComparer.Ordinal)
     {
+        // Retail module (pharmacy owner's questions; draft like the rest)
+        ["retail_find_items"] = "«Paratsetamol bormi?», «Ўткир таблетка борми?», «Shtrix-kod 4780000000011 qaysi dori?»",
+        ["retail_prices"] = "«Dorixonalarda paratsetamol narxi qancha?», «Парацетамол нархи қайси дорихонада қиммат?»",
+        ["retail_sales_summary"] = "«Noyabr oyidagi savdo qancha?», «Ўтган йилга нисбатан савдо қанча ўсди?»",
+        ["retail_top_items"] = "«Eng ko'p sotilgan dorilar qaysilar?», «Қайси дорилар энг кам сотиляпти?»",
+        ["retail_item_sales"] = "«Paratsetamol qancha sotildi?», «Ибупрофен ҳафталар бўйича қанча сотилди?»",
+        ["retail_compare_branches"] = "«Qaysi dorixona ko'proq sotdi?», «Қайси дорихона кўпроқ сотди?»",
+        ["retail_returns"] = "«Qaytarilgan dorilar qaysilar?», «Қайси дорихонада қайтаришлар кўп?»",
+        ["retail_stock"] = "«Omborda qancha dori bor?», «Чилонзордаги дорихона қолдиқлари»",
+        ["retail_stale_stock"] = "«Uzoq sotilmagan dorilar qaysilar?», «Қайси дорилар уч ойдан бери сотилмаяпти?»",
+        ["retail_stock_cover"] = "«Qaysi dorilar tez orada tugaydi?», «Қайси дорилар тез орада тугайди?»",
         // Sources and portfolio
         ["get_data_freshness"] = "«Ma'lumotlar qachon yangilangan?», «Bank ko'chirmasi oxirgi marta qachon yuklandi?», «Маълумотлар қачон янгиланган?»",
         ["request_data_refresh"] = "«Bank ma'lumotlarini yangila», «Didoxdan yangi hujjatlarni yukla», «Банк маълумотларини қайта юкла»",

@@ -72,6 +72,18 @@ public static class AnswerFormats
     private static AnswerFormat Chart(ChartKind kind) => new(AnswerView.Chart, AnswerBasis.Fact, kind);
     private static AnswerFormat Compare(AnswerBasis b = AnswerBasis.Fact) => new(AnswerView.Comparison, b, ShowRows: ListRows);
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, AnswerFormat> ModuleFormats = new(StringComparer.Ordinal);
+
+    /// <summary>The presentation of a core tool (<see cref="ByTool"/>) or of a module tool (ISynectModule.AnswerFormats); null for neither.</summary>
+    public static AnswerFormat? For(string tool) => ByTool.TryGetValue(tool, out var f) ? f : ModuleFormats.GetValueOrDefault(tool);
+
+    /// <summary>Adds the presentation of a module tool (ModuleCatalog); a core tool name is refused.</summary>
+    public static void AddModuleFormat(string tool, AnswerFormat format)
+    {
+        if (ByTool.ContainsKey(tool)) throw new InvalidOperationException($"'{tool}' is a core tool: its presentation is in AnswerFormats.ByTool.");
+        ModuleFormats[tool] = format;
+    }
+
     public static readonly IReadOnlyDictionary<string, AnswerFormat> ByTool = new Dictionary<string, AnswerFormat>(StringComparer.Ordinal)
     {
         // Sources.
@@ -176,7 +188,7 @@ public static class AnswerFormats
     /// </summary>
     public static object? Block(string tool, int rows, bool truncated)
     {
-        if (!ByTool.TryGetValue(tool, out var f)) return null;
+        if (For(tool) is not { } f) return null;
         var more = f.ShowRows is { } show && (rows > show || truncated);
         var how = string.Join(' ', new[]
         {

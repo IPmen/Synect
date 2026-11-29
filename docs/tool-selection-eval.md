@@ -54,3 +54,27 @@
 | 38 | Насколько свежие данные у 404802610? | ru | `get_data_freshness` | `organization` = 404802610 |
 | 39 | Bank ma'lumotlarini yangila | uz-Latn | `request_data_refresh` | `source` = bank, `organization` |
 | 40 | Покажи qoldiq по всем счетам Ромашки | mix | `get_account_balances` | `organization` = Ромашка (при нескольких — переспросить) |
+
+## Вопросы владельца аптеки (модуль retail)
+
+> Отдельная таблица: строки исходной таблицы выше не менялись. Номера `R…` не читаются тестом из 40 вопросов; их проверяет
+> `RetailToolSelectionEvalTests` ключом организации с модулем `retail`. Тест проверяет то же, что и для 40 вопросов:
+> инструмент существует, а в его описании есть примеры на русском и на узбекском (латиница и кириллица). Вопросы — гипотезы,
+> как и выше; выбор инструмента моделью проверяется вручную.
+
+| # | Вопрос | Язык | Ожидаемый инструмент | Ключевые параметры |
+|---|---|---|---|---|
+| R1 | Есть у нас амоксициллин? | ru | `retail_find_items` | `query` = амоксициллин |
+| R2 | Paratsetamol bormi? | uz-Latn | `retail_find_items` | `query` = paratsetamol |
+| R3 | Сколько стоит парацетамол в наших аптеках? | ru | `retail_prices` | `item` = парацетамол |
+| R4 | Какая выручка за ноябрь? | ru | `retail_sales_summary` | `from`, `to` = ноябрь, `group_by` = month |
+| R5 | Ўтган йилга нисбатан савдо қанча ўсди? | uz-Cyrl | `retail_sales_summary` | `compare_to` = last_year |
+| R6 | Топ-10 товаров за месяц | ru | `retail_top_items` | `metric` = revenue, `limit` = 10 |
+| R7 | Что хуже всего продаётся из того, что лежит на складе? | ru | `retail_top_items` | `direction` = bottom |
+| R8 | Сколько продали ибупрофена по неделям? | ru | `retail_item_sales` | `item` = ибупрофен, `granularity` = week |
+| R9 | Qaysi dorixona ko'proq sotdi? | uz-Latn | `retail_compare_branches` | `metric` = revenue |
+| R10 | Что чаще всего возвращают? | ru | `retail_returns` | `group_by` = item |
+| R11 | Сколько парацетамола на складе в Чиланзаре? | ru | `retail_stock` | `item` = парацетамол, `branch` = Чиланзар |
+| R12 | Какие товары не продаются три месяца? | ru | `retail_stale_stock` | `days_without_sales` = 90 |
+| R13 | Қайси дорилар тез орада тугайди? | uz-Cyrl | `retail_stock_cover` | `below_days` = 7 |
+| R14 | Покажи остатки и что скоро закончится (mix: qoldiq) | mix | `retail_stock`, `retail_stock_cover` | — |

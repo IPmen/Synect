@@ -38,6 +38,11 @@ public sealed class ModuleCatalog
             }
             foreach (var tool in module.ToolScopes.Keys.Where(t => !tools.Contains(t)))
                 throw new InvalidOperationException($"Module '{module.Code}' sets a scope for '{tool}', which is not one of its tools.");
+            foreach (var (tool, format) in module.AnswerFormats)
+            {
+                if (!tools.Contains(tool)) throw new InvalidOperationException($"Module '{module.Code}' sets a presentation for '{tool}', which is not one of its tools.");
+                Responses.AnswerFormats.AddModuleFormat(tool, ToAnswerFormat(module.Code, tool, format));
+            }
             foreach (var kind in module.AdapterKinds)
                 if (Synect.Domain.Sync.ConnectionKinds.IsAccounting(kind))
                     throw new InvalidOperationException($"Module '{module.Code}' claims {kind}, an accounting kind of the core.");
@@ -55,6 +60,15 @@ public sealed class ModuleCatalog
     /// query); a module without tools (e.g. one that only owns connection kinds) changes nothing for them.
     /// </summary>
     public bool HasTools => _moduleOfTool.Count > 0;
+
+    private static Responses.AnswerFormat ToAnswerFormat(string module, string tool, ModuleAnswerFormat f)
+    {
+        static T Parse<T>(string module, string tool, string value) where T : struct, Enum =>
+            Enum.TryParse<T>(value.Replace("_", "", StringComparison.Ordinal), ignoreCase: true, out var v)
+                ? v : throw new InvalidOperationException($"Module '{module}', tool '{tool}': '{value}' is not a {typeof(T).Name}.");
+        return new Responses.AnswerFormat(Parse<Responses.AnswerView>(module, tool, f.View), Parse<Responses.AnswerBasis>(module, tool, f.Basis),
+            f.Chart is null ? null : Parse<Responses.ChartKind>(module, tool, f.Chart), f.ShowRows, f.Hint);
+    }
 
     /// <summary>Code of the module that owns connections of this kind; null for a core kind (bank, Didox, 1C, file import).</summary>
     public string? ModuleFor(Synect.Domain.Sync.AdapterKind kind) => _moduleOfKind.TryGetValue(kind, out var m) ? m.Code : null;

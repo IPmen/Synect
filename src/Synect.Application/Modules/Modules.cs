@@ -30,7 +30,20 @@ public interface ISynectModule
     /// kind up (ModuleCatalog.ModuleFor) instead of branching on industries. None by default.
     /// </summary>
     IReadOnlyList<Synect.Domain.Sync.AdapterKind> AdapterKinds => [];
+
+    /// <summary>
+    /// How the answers of the module's tools are shown (the 'presentation' block), by tool name; none by default. The core
+    /// tools keep theirs in AnswerFormats.ByTool.
+    /// </summary>
+    IReadOnlyDictionary<string, ModuleAnswerFormat> AnswerFormats => new Dictionary<string, ModuleAnswerFormat>();
 }
+
+/// <summary>
+/// Presentation of a module tool's answers (docs/answer-standard.md), in the names of the MCP layer: View = text, kpi, table,
+/// comparison, chart, issues, documents or details; Basis = fact, estimate, possible_match or possible_discrepancy; Chart = line
+/// or bar; ShowRows = rows in the first answer; Hint = what the answer must show beyond its view.
+/// </summary>
+public sealed record ModuleAnswerFormat(string View, string Basis, string? Chart = null, int? ShowRows = null, string? Hint = null);
 
 /// <summary>Enabled modules of the organizations an API key may work with, before a tenant is known (synect_key_modules).</summary>
 public interface IKeyModuleResolver
