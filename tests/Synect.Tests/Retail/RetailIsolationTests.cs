@@ -36,6 +36,7 @@ public sealed class RetailIsolationFixture : IAsyncLifetime
 
     public bool Available => _pg.Available;
     public TestHost Host => _pg.Host;
+    public PostgresFixture Postgres => _pg;
     public Guid Tenant { get; private set; }
     public string Tin => "306666661";
     public Guid Bank { get; private set; }
@@ -225,10 +226,12 @@ public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixtu
         }
         await f.Host.InTenantAsync(shop, sp => sp.GetRequiredService<Synect.Application.Modules.OrganizationModuleService>()
             .EnableAsync(RetailModule.ModuleCode, "test", CancellationToken.None));
+        // tools/list keeps the key's modules for Mcp:ModuleListCache (60 s).
+        f.Host.Time.Advance(TimeSpan.FromSeconds(61));
         await using (var client = await f.ClientAsync(api, key.Key))
         {
             var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).ToList();
-            Assert.Equal(59, tools.Count);
+            Assert.Equal(57 + new Synect.Mcp.Modules.Retail.RetailMcpModule().ToolTypes.SelectMany(ModuleCatalog.ToolNames).Count(), tools.Count);
             Assert.Contains("retail_find_items", tools);
             Assert.Contains("retail_prices", tools);
         }

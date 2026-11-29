@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Synect.Application.Modules;
@@ -155,12 +156,53 @@ public static class ModuleGate
         var catalog = services?.GetService<ModuleCatalog>();
         // No module with tools: nothing to hide, and no query (synect_key_modules).
         if (catalog is null || !catalog.HasTools) return result;
-        var enabled = SynectClaims.Identity(context.User) is { } id
-            ? await services!.GetRequiredService<IKeyModuleResolver>().EnabledModulesAsync(id.KeyHash, ct)
-            : new HashSet<string>();
+        var enabled = SynectClaims.Identity(context.User) is { } id ? await EnabledModulesAsync(services!, id.KeyHash, ct) : new HashSet<string>();
         result.Tools = result.Tools.Where(t => catalog.ModuleOf(t.Name) is not { } module || enabled.Contains(module)).ToList();
         return result;
     };
+
+    /// <summary>
+    /// Modules of the key's organizations for tools/list: from <see cref="ModuleListCache"/> (Mcp:ModuleListCache), else one
+    /// synect_key_modules query. When the query fails, tools/list shows the core tools only and logs a warning instead of
+    /// failing (failures are not cached).
+    /// </summary>
+    private static async Task<IReadOnlySet<string>> EnabledModulesAsync(IServiceProvider services, byte[] keyHash, CancellationToken ct)
+    {
+        var cache = services.GetService<ModuleListCache>();
+        if (cache?.TryGet(keyHash) is { } cached) return cached;
+        try
+        {
+            var enabled = await services.GetRequiredService<IKeyModuleResolver>().EnabledModulesAsync(keyHash, ct);
+            cache?.Set(keyHash, enabled);
+            return enabled;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            services.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Synect.Mcp.Modules.ModuleGate")
+                .LogWarning("tools/list: the modules of the key could not be read ({ErrorType}); only the core tools are listed", ex.GetType().Name);
+            return new HashSet<string>();
+        }
+    }
+}
+
+/// <summary>
+/// The modules of an API key's organizations as tools/list last read them, per key hash, for Mcp:ModuleListCache. Only
+/// tools/list uses it: enabling or disabling a module shows in the list after at most that time, a tool call sees it at once.
+/// </summary>
+public sealed class ModuleListCache(TimeProvider time, Microsoft.Extensions.Options.IOptions<McpOptions> options)
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset Until, IReadOnlySet<string> Modules)> _entries = new(StringComparer.Ordinal);
+
+    public IReadOnlySet<string>? TryGet(byte[] keyHash) =>
+        _entries.TryGetValue(Convert.ToHexString(keyHash), out var e) && e.Until > time.GetUtcNow() ? e.Modules : null;
+
+    public void Set(byte[] keyHash, IReadOnlySet<string> modules)
+    {
+        var ttl = options.Value.ModuleListCache;
+        if (ttl <= TimeSpan.Zero) return;
+        if (_entries.Count > 10_000) _entries.Clear(); // bounded: one entry per active key
+        _entries[Convert.ToHexString(keyHash)] = (time.GetUtcNow() + ttl, modules);
+    }
 }
 
 /// <summary>

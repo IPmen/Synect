@@ -24,6 +24,12 @@ public sealed class McpOptions
     /// <summary>A source whose last successful load is older than this gets a freshness note.</summary>
     public TimeSpan StaleAfter { get; set; } = TimeSpan.FromHours(36);
 
+    /// <summary>
+    /// How long tools/list keeps the modules of an API key's organizations (synect_key_modules) before asking again. A tool
+    /// call of a module checks the module on every call, without this cache.
+    /// </summary>
+    public TimeSpan ModuleListCache { get; set; } = TimeSpan.FromSeconds(60);
+
     public McpRateLimitOptions RateLimit { get; set; } = new();
 
     public McpHttpRateLimitOptions HttpRateLimit { get; set; } = new();

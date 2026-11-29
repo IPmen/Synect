@@ -125,6 +125,8 @@ public sealed class ModuleFixture : IAsyncLifetime
             b.UseSetting("Mcp:HttpRateLimit:FailedAuthPerMinutePerIp", "100000");
             b.UseSetting("Analytics:QueryTimeout", TestHost.TestQueryTimeout.ToString());
             b.UseSetting("Mcp:CallTimeout", "00:00:30");
+            // These tests enable and disable modules and list at once: no tools/list cache (ModuleListCacheTests test it).
+            b.UseSetting("Mcp:ModuleListCache", "00:00:00");
             if (withModule) b.ConfigureTestServices(services => services.AddSynectModule(new TestModule()));
         });
         _factories.Add(factory);

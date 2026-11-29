@@ -59,6 +59,7 @@ public static class McpServiceCollection
         services.AddSingleton<AttentionReminder>();
         // Optional modules (AddSynectModule): which tool belongs to which module; empty when no module is added.
         services.AddSingleton<Modules.ModuleCatalog>();
+        services.AddSingleton<Modules.ModuleListCache>();
 
         // Extension point: OAuth (or another scheme) can be added to this builder later and to the policy below.
         services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
