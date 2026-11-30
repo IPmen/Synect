@@ -37,6 +37,7 @@ public static class RetailServices
         services.AddScoped<Queries.RetailQueries>();
         services.AddScoped<Queries.RetailSalesQueries>();
         services.AddScoped<Queries.RetailStockQueries>();
+        services.AddSingleton<Demo.RetailDemoSeeder>();
         return services;
     }
 }
