@@ -27,6 +27,9 @@ public class GracefulShutdownTests
         await host.RequestSyncAsync(tenant, bank);
         Assert.Equal(1, await host.Dispatcher.TickAsync(CancellationToken.None));
         await WaitUntilAsync(async () => (await host.JobsAsync(tenant, bank)).Single().Status == SyncJobStatus.Running);
+        // The job is Running from the claim, before the load starts; the load writes its sync_run before it reaches the hanging
+        // adapter. Draining before that left no run to check (the test failed with "Sequence contains no elements" under load).
+        await WaitUntilAsync(() => host.QueryAsync(tenant, db => db.SyncRuns.AnyAsync(r => r.ConnectionId == bank && r.Result == SyncRunResult.Running)));
 
         var returned = await host.Dispatcher.DrainAsync(TimeSpan.FromMilliseconds(300));
 
