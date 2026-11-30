@@ -47,7 +47,17 @@ internal static class RetailText
     public const string About =
         " Retail data (pharmacies, shops) is what the pharmacy software sent to Synect; read retail_freshness in data: per pharmacy and data" +
         " group (items, stock, sales) whether data is there and how fresh. Money is {amount_minor, amount, currency}; amounts of different" +
-        " currencies are never added. Reads only the Synect database.";
+        " currencies are never added. Reads only the Synect database." + Rules;
+
+    /// <summary>
+    /// Rules for the model in every retail tool description (not in the server instructions, which every key shares,
+    /// accountants too).
+    /// </summary>
+    public const string Rules =
+        " Rules: read retail_freshness first. A chain total covers only the pharmacies with data: say \"по N из M аптек\" and name the" +
+        " missing ones with the reason. Call an item stale or illiquid only with the data window (\"по данным кассы за N дней\")." +
+        " Show cost and margin only when the answer has them (a note \"Cost is known for N of M sale lines\" means it does not)." +
+        " Pharmacy data is loaded once a day: today's sales are normally not there yet, which is not an error.";
 
     public const string Branch = "Pharmacy code or name; default all pharmacies. An unknown or ambiguous name returns the list of pharmacies.";
 }

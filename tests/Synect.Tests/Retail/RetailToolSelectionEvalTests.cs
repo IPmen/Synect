@@ -70,6 +70,23 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         }
     }
 
+    [Fact]
+    public async Task The_pharmacy_rules_are_in_the_retail_tool_descriptions_only_and_not_in_the_server_instructions()
+    {
+        Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
+        await using var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key);
+        var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var retail = tools.Where(t => t.Name.StartsWith("retail_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(10, retail.Count);
+        Assert.All(retail, t => Assert.Contains(RetailText.Rules, t.Description, StringComparison.Ordinal));
+        Assert.Equal(57, tools.Count - retail.Count);
+        Assert.All(tools.Except(retail), t => Assert.DoesNotContain("retail_freshness", t.Description ?? "", StringComparison.Ordinal));
+        // The shared server instructions name no pharmacy rule and no retail tool.
+        var instructions = client.ServerInstructions ?? "";
+        Assert.DoesNotContain("retail", instructions, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Аптек", instructions, StringComparison.OrdinalIgnoreCase);
+    }
+
     // The same language markers as the 40-question test (McpAccountTests).
     private static bool HasCyrillic(string s) => s.Any(c => c is >= 'Ѐ' and <= 'ӿ');
 
