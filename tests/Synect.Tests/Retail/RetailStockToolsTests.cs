@@ -160,6 +160,9 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         // S1: Аскорбинка never sold in 129 days of history; S2: history of 6 days, Аскорбинка is not called stale.
         Assert.Equal(["S1:Аскорбинка:stale", "S2:Аскорбинка:is_history_short"], rows);
         Assert.All(Rows(body), r => Assert.Equal("2026-11-06", r.GetProperty("reference_date").GetString()));
+        // Never sold in the known history: no last sale date and no day count (not 0001-01-01).
+        Assert.All(Rows(body), r => Assert.Equal(JsonValueKind.Null, r.GetProperty("last_sale_date").ValueKind));
+        Assert.All(Rows(body), r => Assert.Equal(JsonValueKind.Null, r.GetProperty("days_without_sales").ValueKind));
         Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Counted back from each pharmacy's last loaded sales day", StringComparison.Ordinal));
         Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("The sales history of S2 is shorter than 90 days", StringComparison.Ordinal));
 

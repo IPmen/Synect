@@ -35,8 +35,8 @@
         "quantity": 5.000000,
         "as_of": "2026-11-06T15:00:00+00:00",
         "value": null,
-        "last_sale_date": "0001-01-01",
-        "days_without_sales": 739925,
+        "last_sale_date": null,
+        "days_without_sales": null,
         "reference_date": "2026-11-06",
         "state": "stale"
       }

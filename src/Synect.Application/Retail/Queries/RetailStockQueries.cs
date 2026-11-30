@@ -121,8 +121,8 @@ public sealed class RetailStockQueries(ISynectDbContext db, ITenantContext tenan
                         : r.PriceMinor is { } price && r.PriceCurrency is { } pc
                             ? new RetailStockValue((long)Math.Round(r.Qty!.Value * price, MidpointRounding.AwayFromZero), pc.Trim()) : null;
                     var b = byId[r.BranchId!.Value];
-                    rows.Add(new RetailStaleRow(b.Code, b.Name, new RetailItemRef(r.ItemId!.Value, r.Name!, r.FormNorm, r.DosageNorm, r.Category), r.Qty!.Value, r.AsOf!.Value, v, r.LastSale ?? default,
-                        r.RefDay!.Value.DayNumber - (r.LastSale ?? default).DayNumber, r.RefDay!.Value, r.StateRank == 0 ? StateStale : StateHistoryShort));
+                    rows.Add(new RetailStaleRow(b.Code, b.Name, new RetailItemRef(r.ItemId!.Value, r.Name!, r.FormNorm, r.DosageNorm, r.Category), r.Qty!.Value, r.AsOf!.Value, v, r.LastSale,
+                        r.LastSale is { } d ? r.RefDay!.Value.DayNumber - d.DayNumber : null, r.RefDay!.Value, r.StateRank == 0 ? StateStale : StateHistoryShort));
                 }
                 if (found.Count > limit)
                 {
