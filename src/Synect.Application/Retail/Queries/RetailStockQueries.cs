@@ -67,7 +67,8 @@ public sealed class RetailStockQueries(ISynectDbContext db, ITenantContext tenan
     /// <summary>
     /// Items in stock whose last sale is older than <paramref name="days"/> days before the pharmacy's last loaded sales day, or
     /// that have no sale in the known history. When the pharmacy's sales history is shorter than the days asked, such items
-    /// get is_history_short instead: there is not enough history to call them stale.
+    /// get is_history_short instead: there is not enough history to call them stale. Selection, ranking, the page and the
+    /// totals are one SQL statement (a chain of 100 pharmacies has tens of thousands of stock rows; docs/retail/stock.md).
     /// </summary>
     public Task<RetailPage<RetailStockAnswer<RetailStaleRow>>> StaleStockAsync(string? branch, int days, long? minValueMinor, string valueAt, int limit, string? cursor,
         TimeSpan staleAfter, CancellationToken ct) =>
@@ -75,29 +76,66 @@ public sealed class RetailStockQueries(ISynectDbContext db, ITenantContext tenan
         {
             var branches = await BranchesAsync(branch, token);
             var history = await HistoryAsync(branches, token);
-            var stock = await StockRowsAsync(branches, null, valueAt, 0m, token);
-            var lastSale = await LastSaleAsync(branches, token);
-            var rows = new List<(RetailStaleRow Row, bool CostKnown)>();
-            foreach (var (s, costKnown) in stock)
+            var after = DecodeCursor(cursor, 6);
+            // Pharmacies without loaded sales are left out (retail_freshness says why).
+            var loaded = branches.Where(b => history[b.Code].LoadedThrough is not null).ToList();
+            var rows = new List<RetailStaleRow>();
+            var totals = new List<RetailStockValue>();
+            long count = 0, costKnownCount = 0;
+            string? next = null;
+            if (loaded.Count > 0)
             {
-                var h = history[s.BranchCode];
-                if (h.LoadedThrough is not { } reference) continue; // no sales loaded: retail_freshness says why
-                var last = lastSale.GetValueOrDefault((s.BranchCode, s.Item.ItemId));
-                if (last is { } l && l > reference.AddDays(-days)) continue; // sold within the days asked
-                var historyDays = h.FirstSaleDay is { } first ? reference.DayNumber - first.DayNumber + 1 : 0;
-                var state = historyDays >= days ? StateStale : StateHistoryShort;
-                if (minValueMinor is { } min && (s.Value is null || s.Value.AmountMinor < min)) continue;
-                rows.Add((new RetailStaleRow(s.BranchCode, s.BranchName, s.Item, s.Quantity, s.AsOf, s.Value, last,
-                    last is { } d ? reference.DayNumber - d.DayNumber : null, reference, state), costKnown));
+                var ids = loaded.Select(b => b.Id).ToArray();
+                var refs = loaded.Select(b => history[b.Code].LoadedThrough!.Value).ToArray();
+                var historyDays = loaded.Select(b => history[b.Code] is { FirstSaleDay: { } first, LoadedThrough: { } end } ? end.DayNumber - first.DayNumber + 1 : 0).ToArray();
+                var value = valueAt == "cost"
+                    ? "case when st.n = st.nc and st.cost_currencies = 1 then st.cost end"
+                    : "round(st.qty * st.price_minor)";
+                var currency = valueAt == "cost" ? "case when st.n = st.nc and st.cost_currencies = 1 and st.cost is not null then st.cost_currency end" : "st.price_currency";
+                var sql = new Sql().Raw("with h as (select * from unnest(").P(ids).Raw("::uuid[], ").P(refs).Raw("::date[], ").P(historyDays)
+                    .Raw("::int[]) as h(branch_id, ref_day, history_days)), st as materialized (").Append(StockSql(loaded, null, 0m, null))
+                    .Raw("), ls as (select d.branch_id, d.item_id, max(d.sale_date) as last_sale from retail_sales_daily d where d.tenant_id = ").P(TenantId)
+                    .Raw(" and d.branch_id = any(").P(ids).Raw(") and d.qty > 0 group by d.branch_id, d.item_id), x as materialized (select st.*, h.ref_day, ls.last_sale, ")
+                    .Raw("case when h.history_days >= ").P(days).Raw($" then 0 else 1 end as state_rank, {value} as value, {currency} as value_currency, ")
+                    .Raw("(st.n = st.nc and st.cost_currencies = 1 and st.cost is not null) as cost_known from st join h on h.branch_id = st.branch_id ")
+                    .Raw("left join ls on ls.branch_id = st.branch_id and ls.item_id = st.item_id where (ls.last_sale is null or ls.last_sale <= h.ref_day - ").P(days).Raw(")");
+                if (minValueMinor is { } min) sql.Raw($" and {value} >= ").P((decimal)min);
+                sql.Raw("), y as (select x.*, coalesce(trim(x.value_currency), '~') collate \"C\" as currency_key, -coalesce(x.value, -1e20) as value_key from x) ")
+                    .Raw("select p.*, t.total_rows, t.cost_known_rows, t.totals from (select count(*) as total_rows, count(*) filter (where cost_known) as cost_known_rows, ")
+                    .Raw("(select coalesce(json_agg(json_build_array(trim(v.c), v.a) order by trim(v.c) collate \"C\"), '[]')::text from (select value_currency as c, sum(value) as a ")
+                    .Raw("from y where state_rank = 0 and value is not null group by value_currency) v) as totals from y) t left join lateral (select y.* from y");
+                if (after is not null)
+                    sql.Raw(" where (y.state_rank, y.currency_key, y.value_key, y.branch_code collate \"C\", y.name collate \"C\", y.item_id) > (").P(int.Parse(after[0]!, Inv))
+                        .Raw(", ").P(after[1]!).Raw(" collate \"C\", ").P(decimal.Parse(after[2]!, Inv)).Raw(", ").P(after[3]!).Raw(" collate \"C\", ").P(after[4]!)
+                        .Raw(" collate \"C\", ").P(ParseGuid(after[5])).Raw(")");
+                const string order = "state_rank, currency_key, value_key, branch_code collate \"C\", name collate \"C\", item_id";
+                sql.Raw($" order by {order} limit ").P(limit + 1).Raw($") p on true order by {string.Join(", ", order.Split(", ").Select(c => "p." + c))}");
+                var result = await db.Database.SqlQuery<StaleSqlRow>(sql.Build()).ToListAsync(token);
+                var byId = loaded.ToDictionary(b => b.Id);
+                var found = result.Where(r => r.ItemId is not null).ToList();
+                foreach (var r in found.Take(limit))
+                {
+                    var costKnown = r.N == r.Nc && r.CostCurrencies == 1 && r.Cost is not null;
+                    RetailStockValue? v = valueAt == "cost"
+                        ? costKnown ? new RetailStockValue((long)r.Cost!.Value, r.CostCurrency!.Trim()) : null
+                        : r.PriceMinor is { } price && r.PriceCurrency is { } pc
+                            ? new RetailStockValue((long)Math.Round(r.Qty!.Value * price, MidpointRounding.AwayFromZero), pc.Trim()) : null;
+                    var b = byId[r.BranchId!.Value];
+                    rows.Add(new RetailStaleRow(b.Code, b.Name, new RetailItemRef(r.ItemId!.Value, r.Name!, r.FormNorm, r.DosageNorm, r.Category), r.Qty!.Value, r.AsOf!.Value, v, r.LastSale ?? default,
+                        r.RefDay!.Value.DayNumber - (r.LastSale ?? default).DayNumber, r.RefDay!.Value, r.StateRank == 0 ? StateStale : StateHistoryShort));
+                }
+                if (found.Count > limit)
+                {
+                    var last = found[limit - 1];
+                    next = Cursor.Encode(last.StateRank!.Value, last.CurrencyKey, last.ValueKey!.Value, last.BranchCode, last.Name, last.ItemId!.Value.ToString());
+                }
+                count = result[0].TotalRows;
+                costKnownCount = result[0].CostKnownRows;
+                totals = ParseTotals(result[0].Totals);
             }
-            var ordered = rows.OrderBy(r => r.Row.State == StateStale ? 0 : 1).ThenBy(r => r.Row.Value?.Currency ?? "~", StringComparer.Ordinal)
-                .ThenByDescending(r => r.Row.Value?.AmountMinor ?? long.MinValue).ThenBy(r => r.Row.BranchCode, StringComparer.Ordinal)
-                .ThenBy(r => r.Row.Item.Name, StringComparer.Ordinal).ThenBy(r => r.Row.Item.ItemId).ToList();
-            var (page, next) = Page(ordered, cursor, limit, r => [r.Row.BranchCode, r.Row.Item.ItemId.ToString()]);
             var report = await FreshnessAsync(branches, [RetailWriter.GroupStock, RetailWriter.GroupSales], staleAfter, token);
-            return new RetailPage<RetailStockAnswer<RetailStaleRow>>(new RetailStockAnswer<RetailStaleRow>(page.Select(r => r.Row).ToList(),
-                Totals(ordered.Where(r => r.Row.State == StateStale).Select(r => r.Row.Value)), history.Values.ToList()), next, report, branches,
-                ordered.Count, ordered.Count(r => r.CostKnown));
+            return new RetailPage<RetailStockAnswer<RetailStaleRow>>(new RetailStockAnswer<RetailStaleRow>(rows, totals, history.Values.ToList()), next, report, branches,
+                count, costKnownCount);
         }, ct);
 
     // ---- retail_stock_cover ------------------------------------------------------------------------------------
@@ -105,7 +143,8 @@ public sealed class RetailStockQueries(ISynectDbContext db, ITenantContext tenan
     /// <summary>
     /// Days of stock = stock / average daily quantity sold in the window ending at the pharmacy's last loaded sales day. The
     /// average is over the loaded days of the window (not before the first day with sales data). No net sales in the window:
-    /// cover null, state no_sales_in_window (no number is made up).
+    /// cover null, state no_sales_in_window (no number is made up). Selection, ranking and the page are one SQL statement;
+    /// the shown average and cover are computed from its quantities exactly as before (decimal, rounding half to even).
     /// </summary>
     public Task<RetailPage<RetailStockAnswer<RetailCoverRow>>> StockCoverAsync(string? branch, string? item, int windowDays, decimal? belowDays, decimal? aboveDays,
         int limit, string? cursor, TimeSpan staleAfter, CancellationToken ct) =>
@@ -114,36 +153,143 @@ public sealed class RetailStockQueries(ISynectDbContext db, ITenantContext tenan
             var branches = await BranchesAsync(branch, token);
             var itemIds = item is null ? null : (await sales.ResolveItemAsync(item, branches, token)).Select(i => i.ItemId).ToArray();
             var history = await HistoryAsync(branches, token);
-            var stock = (await StockRowsAsync(branches, itemIds, "price", null, token)).ToDictionary(r => (r.Row.BranchCode, r.Row.Item.ItemId), r => r.Row);
-            var rows = new List<RetailCoverRow>();
+            var after = DecodeCursor(cursor, 5);
+            var windows = new List<(RetailBranch Branch, DateOnly Start, DateOnly End, int Days)>();
             foreach (var b in branches)
             {
                 var h = history[b.Code];
                 if (h.LoadedThrough is not { } end) continue;
                 var start = end.AddDays(-(windowDays - 1));
                 if (h.FirstSaleDay is { } first && first > start) start = first;
-                var daysInWindow = end.DayNumber - start.DayNumber + 1;
-                var sold = await SoldAsync(b.Id, itemIds, start, end, token);
-                var keys = stock.Keys.Where(k => k.BranchCode == b.Code && stock[k].Quantity > 0).Select(k => k.ItemId)
-                    .Concat(sold.Keys).Distinct().ToList();
-                foreach (var itemId in keys)
+                windows.Add((b, start, end, end.DayNumber - start.DayNumber + 1));
+            }
+            var rows = new List<RetailCoverRow>();
+            string? next = null;
+            if (windows.Count > 0)
+            {
+                var loaded = windows.Select(w => w.Branch).ToList();
+                var ids = loaded.Select(b => b.Id).ToArray();
+                var sql = new Sql().Raw("with h as (select * from unnest(").P(ids).Raw("::uuid[], ").P(windows.Select(w => w.Start).ToArray()).Raw("::date[], ")
+                    .P(windows.Select(w => w.End).ToArray()).Raw("::date[], ").P(windows.Select(w => w.Days).ToArray())
+                    .Raw("::int[]) as h(branch_id, start_day, end_day, days_in_window)), st as (select s.branch_id, s.item_id, sum(s.quantity) as qty from retail_stock s where s.tenant_id = ")
+                    .P(TenantId).Raw(" and s.branch_id = any(").P(ids).Raw(")");
+                if (itemIds is not null) sql.Raw(" and s.item_id = any(").P(itemIds).Raw(")");
+                sql.Raw(" group by s.branch_id, s.item_id), sold as (select d.branch_id, d.item_id, sum(d.qty) as qty from retail_sales_daily d join h on h.branch_id = d.branch_id where d.tenant_id = ")
+                    .P(TenantId).Raw(" and d.sale_date between h.start_day and h.end_day");
+                if (itemIds is not null) sql.Raw(" and d.item_id = any(").P(itemIds).Raw(")");
+                // One full join of the stock and the window's sales: items in stock (> 0) and items sold in the window.
+                sql.Raw(" group by d.branch_id, d.item_id), x as materialized (select coalesce(st.branch_id, sold.branch_id) as branch_id, coalesce(st.item_id, sold.item_id) as item_id, ")
+                    .Raw("st.qty as stock_qty, sold.qty as sold_qty, h.days_in_window, ")
+                    .Raw($"case when sold.qty > 0 and h.days_in_window > 0 then {HalfEven("sold.qty / h.days_in_window", 4)} end as avg_day ")
+                    .Raw("from st full join sold on sold.branch_id = st.branch_id and sold.item_id = st.item_id join h on h.branch_id = coalesce(st.branch_id, sold.branch_id) ")
+                    .Raw("where st.qty > 0 or sold.item_id is not null), ")
+                    .Raw($"y as (select x.*, case when x.avg_day is not null then {HalfEven("coalesce(x.stock_qty, 0) / x.avg_day", 1)} end as cover, ")
+                    .Raw("i.name, i.form_norm, i.dosage_norm, i.category, b.code as branch_code from x join retail_items i on i.tenant_id = ").P(TenantId)
+                    .Raw(" and i.id = x.item_id join retail_branches b on b.tenant_id = i.tenant_id and b.id = x.branch_id), ")
+                    .Raw("z as (select y.*, case when y.cover is null then 1 else 0 end as null_rank, coalesce(y.cover, 0) as cover_key from y where true");
+                if (belowDays is { } below) sql.Raw(" and y.cover < ").P(below);
+                if (aboveDays is { } above) sql.Raw(" and y.cover > ").P(above);
+                sql.Raw(") select z.* from z");
+                if (after is not null)
+                    sql.Raw(" where (z.null_rank, z.cover_key, z.branch_code collate \"C\", z.name collate \"C\", z.item_id) > (").P(int.Parse(after[0]!, Inv)).Raw(", ")
+                        .P(decimal.Parse(after[1]!, Inv)).Raw(", ").P(after[2]!).Raw(" collate \"C\", ").P(after[3]!).Raw(" collate \"C\", ").P(ParseGuid(after[4])).Raw(")");
+                sql.Raw(" order by z.null_rank, z.cover_key, z.branch_code collate \"C\", z.name collate \"C\", z.item_id limit ").P(limit + 1);
+                var result = await db.Database.SqlQuery<CoverSqlRow>(sql.Build()).ToListAsync(token);
+                var byId = windows.ToDictionary(w => w.Branch.Id);
+                foreach (var r in result.Take(limit))
                 {
-                    var s = stock.GetValueOrDefault((b.Code, itemId));
-                    var soldQty = sold.TryGetValue(itemId, out var soldItem) ? soldItem.Qty : 0m;
-                    var itemRef = s?.Item ?? sold[itemId].Item;
-                    var quantity = s?.Quantity ?? 0;
-                    decimal? average = soldQty > 0 && daysInWindow > 0 ? Math.Round(soldQty / daysInWindow, 4) : null;
+                    var w = byId[r.BranchId];
+                    var soldQty = r.SoldQty ?? 0m;
+                    var quantity = r.StockQty ?? 0;
+                    decimal? average = soldQty > 0 && w.Days > 0 ? Math.Round(soldQty / w.Days, 4) : null;
                     decimal? cover = average is { } avg ? Math.Round(quantity / avg, 1) : null;
-                    rows.Add(new RetailCoverRow(b.Code, b.Name, itemRef, quantity, soldQty, daysInWindow, average, cover, cover is null ? StateNoSales : StateCovered));
+                    rows.Add(new RetailCoverRow(w.Branch.Code, w.Branch.Name, new RetailItemRef(r.ItemId, r.Name, r.FormNorm, r.DosageNorm, r.Category), quantity, soldQty,
+                        w.Days, average, cover, cover is null ? StateNoSales : StateCovered));
+                }
+                if (result.Count > limit)
+                {
+                    var last = result[limit - 1];
+                    next = Cursor.Encode(last.NullRank, last.CoverKey, last.BranchCode, last.Name, last.ItemId.ToString());
                 }
             }
-            var filtered = rows.Where(r => (belowDays is null || r.CoverDays < belowDays) && (aboveDays is null || r.CoverDays > aboveDays))
-                .OrderBy(r => r.CoverDays is null ? 1 : 0).ThenBy(r => r.CoverDays).ThenBy(r => r.BranchCode, StringComparer.Ordinal)
-                .ThenBy(r => r.Item.Name, StringComparer.Ordinal).ThenBy(r => r.Item.ItemId).ToList();
-            var (page, next) = Page(filtered, cursor, limit, r => [r.BranchCode, r.Item.ItemId.ToString()]);
             var report = await FreshnessAsync(branches, [RetailWriter.GroupStock, RetailWriter.GroupSales], staleAfter, token);
-            return new RetailPage<RetailStockAnswer<RetailCoverRow>>(new RetailStockAnswer<RetailCoverRow>(page, [], history.Values.ToList()), next, report, branches, 0, 0);
+            return new RetailPage<RetailStockAnswer<RetailCoverRow>>(new RetailStockAnswer<RetailCoverRow>(rows, [], history.Values.ToList()), next, report, branches, 0, 0);
         }, ct);
+
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    /// <summary>SQL rounding of <paramref name="e"/> to <paramref name="scale"/> digits half to even, like decimal Math.Round.</summary>
+    private static string HalfEven(string e, int scale)
+    {
+        var f = "1" + new string('0', scale);
+        var v = $"(({e}) * {f})";
+        return $"(case when abs({v} - trunc({v})) = 0.5 and mod(trunc({v}), 2) = 0 then trunc({v}) else round({v}) end / {f})";
+    }
+
+    private static string?[]? DecodeCursor(string? cursor, int parts)
+    {
+        if (cursor is null) return null;
+        try
+        {
+            var after = Cursor.Decode(cursor, parts);
+            if (after.Any(a => a is null)) throw new ArgumentException("Invalid cursor.");
+            return after;
+        }
+        catch (ArgumentException) { throw new RetailArgumentException("Parameter 'cursor' must be the 'next_cursor' value of a previous answer of the same tool."); }
+    }
+
+    private static Guid ParseGuid(string? value) =>
+        Guid.TryParse(value, out var id) ? id : throw new RetailArgumentException("Parameter 'cursor' must be the 'next_cursor' value of a previous answer of the same tool.");
+
+    private static List<RetailStockValue> ParseTotals(string? json)
+    {
+        if (json is null) return [];
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        return doc.RootElement.EnumerateArray().Select(e => new RetailStockValue((long)e[1].GetDecimal(), e[0].GetString()!)).ToList();
+    }
+
+    private sealed class StaleSqlRow
+    {
+        public Guid? BranchId { get; set; }
+        public string? BranchCode { get; set; }
+        public Guid? ItemId { get; set; }
+        public decimal? Qty { get; set; }
+        public DateTimeOffset? AsOf { get; set; }
+        public decimal? Cost { get; set; }
+        public long? N { get; set; }
+        public long? Nc { get; set; }
+        public string? CostCurrency { get; set; }
+        public long? CostCurrencies { get; set; }
+        public string? Name { get; set; }
+        public string? FormNorm { get; set; }
+        public string? DosageNorm { get; set; }
+        public string? Category { get; set; }
+        public long? PriceMinor { get; set; }
+        public string? PriceCurrency { get; set; }
+        public DateOnly? RefDay { get; set; }
+        public DateOnly? LastSale { get; set; }
+        public int? StateRank { get; set; }
+        public string? CurrencyKey { get; set; }
+        public decimal? ValueKey { get; set; }
+        public long TotalRows { get; set; }
+        public long CostKnownRows { get; set; }
+        public string? Totals { get; set; }
+    }
+
+    private sealed class CoverSqlRow
+    {
+        public Guid BranchId { get; set; }
+        public Guid ItemId { get; set; }
+        public decimal? StockQty { get; set; }
+        public decimal? SoldQty { get; set; }
+        public string BranchCode { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string? FormNorm { get; set; }
+        public string? DosageNorm { get; set; }
+        public string? Category { get; set; }
+        public int NullRank { get; set; }
+        public decimal CoverKey { get; set; }
+    }
 
     // ---- shared ------------------------------------------------------------------------------------------------
 
@@ -237,57 +383,11 @@ public sealed class RetailStockQueries(ISynectDbContext db, ITenantContext tenan
             first.TryGetValue(b.Id, out var f) ? f : null), StringComparer.Ordinal);
     }
 
-    /// <summary>Last day with a positive net quantity per pharmacy and item, from retail_sales_daily.</summary>
-    private async Task<Dictionary<(string, Guid), DateOnly>> LastSaleAsync(IReadOnlyList<RetailBranch> branches, CancellationToken ct)
-    {
-        var ids = branches.Select(b => b.Id).ToList();
-        var codes = branches.ToDictionary(b => b.Id, b => b.Code);
-        return (await db.RetailSalesDaily.AsNoTracking().Where(d => ids.Contains(d.BranchId) && d.Qty > 0).GroupBy(d => new { d.BranchId, d.ItemId })
-                .Select(g => new { g.Key.BranchId, g.Key.ItemId, Last = g.Max(d => d.SaleDate) }).ToListAsync(ct))
-            .ToDictionary(x => (codes[x.BranchId], x.ItemId), x => x.Last);
-    }
-
-    private async Task<Dictionary<Guid, (decimal Qty, RetailItemRef Item)>> SoldAsync(Guid branchId, Guid[]? itemIds, DateOnly from, DateOnly to, CancellationToken ct)
-    {
-        var query = db.RetailSalesDaily.AsNoTracking().Where(d => d.BranchId == branchId && d.SaleDate >= from && d.SaleDate <= to);
-        if (itemIds is not null) query = query.Where(d => itemIds.Contains(d.ItemId));
-        var sold = await query.GroupBy(d => d.ItemId).Select(g => new { ItemId = g.Key, Qty = g.Sum(d => d.Qty) }).ToListAsync(ct);
-        var ids = sold.Select(s => s.ItemId).ToList();
-        var refs = await db.RetailItems.AsNoTracking().Where(i => ids.Contains(i.Id))
-            .ToDictionaryAsync(i => i.Id, i => new RetailItemRef(i.Id, i.Name, i.FormNorm, i.DosageNorm, i.Category), ct);
-        return sold.ToDictionary(s => s.ItemId, s => (s.Qty, refs[s.ItemId]));
-    }
-
-    private static List<RetailStockValue> Totals(IEnumerable<RetailStockValue?> values) =>
-        values.Where(v => v is not null).GroupBy(v => v!.Currency, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new RetailStockValue(g.Sum(v => v!.AmountMinor), g.Key)).ToList();
-
     private async Task<IReadOnlyList<RetailBranch>> BranchesAsync(string? branch, CancellationToken ct) =>
         RetailQueries.ResolveBranches(await db.RetailBranches.AsNoTracking().ToListAsync(ct), branch);
 
     private async Task<RetailFreshnessReport> FreshnessAsync(IReadOnlyList<RetailBranch> branches, IReadOnlyList<string> groups, TimeSpan staleAfter, CancellationToken ct) =>
         RetailFreshness.Evaluate(await RetailFreshness.LoadAsync(db, branches, ct), groups, null, null, time.GetUtcNow(), staleAfter);
-
-    /// <summary>
-    /// Keyset page over rows in a stable order (stale stock and cover rank in memory: one row per pharmacy and item in stock):
-    /// the cursor holds the unique key (pharmacy code, item id) of the last row of the previous page.
-    /// </summary>
-    private static (List<T> Page, string? Next) Page<T>(List<T> rows, string? cursor, int limit, Func<T, string?[]> key)
-    {
-        var start = 0;
-        if (cursor is not null)
-        {
-            string?[] after;
-            try { after = Cursor.Decode(cursor, 2); }
-            catch (ArgumentException) { throw new RetailArgumentException("Parameter 'cursor' must be the 'next_cursor' value of a previous answer of the same tool."); }
-            var index = rows.FindIndex(r => key(r).SequenceEqual(after));
-            if (index < 0) throw new RetailArgumentException("The cursor no longer matches the data (it changed since); ask again without 'cursor'.");
-            start = index + 1;
-        }
-        var page = rows.Skip(start).Take(limit).ToList();
-        var next = page.Count > 0 && start + limit < rows.Count ? Cursor.Encode(key(page[^1])) : null;
-        return (page, next);
-    }
 
     private Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> query, CancellationToken ct) =>
         db.InTransactionAsync(async token =>

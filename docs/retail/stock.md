@@ -21,13 +21,14 @@
 | Инструмент | Таблицы | Индексы | Сортировка и курсор |
 |---|---|---|---|
 | `retail_stock` | `retail_stock`, `retail_items`, `retail_branches`, `retail_prices` (текущая цена, `LATERAL ... LIMIT 1`) | PK `retail_stock (tenant_id, connection_id, branch_id, item_id)` и `ix_retail_stock_tenant_id_branch_id`; PK `retail_prices (tenant_id, connection_id, branch_id, item_id, valid_from)` | код аптеки, название товара, `item_id`; keyset в SQL; итоги по валютам — отдельным SQL по той же выборке |
-| `retail_stale_stock` | то же, что `retail_stock`, плюс `retail_sales_daily` (последний день с продажей) и `retail_sales_daily_branch` (первый день с продажами), `retail_load_state` | PK агрегатов `(tenant_id, branch_id, sale_date, …)`; PK `retail_load_state` | сначала `stale`, потом `is_history_short`; валюта, стоимость по убыванию, аптека, товар; курсор — ключ (аптека, товар) |
-| `retail_stock_cover` | `retail_stock`, `retail_sales_daily` (продажи в окне), `retail_sales_daily_branch`, `retail_load_state` | PK агрегатов, PK `retail_stock` | покрытие по возрастанию (без продаж — в конце), аптека, товар; курсор — ключ (аптека, товар) |
+| `retail_stale_stock` | то же, что `retail_stock`, плюс `retail_sales_daily` (последний день с продажей) и `retail_sales_daily_branch` (первый день с продажами), `retail_load_state` | PK агрегатов `(tenant_id, branch_id, sale_date, …)`; PK `retail_load_state` | сначала `stale`, потом `is_history_short`; валюта, стоимость по убыванию, аптека, товар; keyset в SQL по всему ключу |
+| `retail_stock_cover` | `retail_stock`, `retail_sales_daily` (продажи в окне), `retail_sales_daily_branch`, `retail_load_state` | PK агрегатов, PK `retail_stock` | покрытие по возрастанию (без продаж — в конце), аптека, товар; keyset в SQL по всему ключу |
 
-`retail_stale_stock` и `retail_stock_cover` ранжируют строки в памяти: по одной строке на аптеку и товар в остатке.
-Для пилотной аптеки (около 15 тыс. товаров) это быстро. Для сети из 20 аптек нужен замер (Предп.).
+`retail_stale_stock` и `retail_stock_cover` отбирают, ранжируют и режут страницу одним SQL-запросом; в память приходит
+только страница. Курсор хранит весь ключ сортировки (keyset). Покрытие и средняя в ответе считаются в C# из количеств
+запроса так же, как раньше (decimal, округление половины к чётному); в SQL для сортировки и фильтров та же формула.
 
-## Замер (ранжирование в памяти)
+## Замер
 
 Замер: `SYNECT_RETAIL_BENCH=1 dotnet test --project tests/Synect.Tests --filter-class Synect.Tests.Retail.RetailStockBenchmarkTests`
 (`RetailStockBenchmarkTests`, в обычный прогон не входит). Синтетика: 600 товаров, остаток и цена у каждой аптеки по каждому
@@ -36,16 +37,23 @@
 разработчика: Intel Core Ultra 9 185H (16 ядер, 22 потока), 31,4 ГБ ОЗУ, NVMe WD SN740, PostgreSQL 18 локально, временная
 база тестов. Медиана трёх вызовов, 28.11–30.11.2026.
 
-| Вызов | 20 аптек | 100 аптек |
-|---|---|---|
-| `retail_stale_stock`, 90 дней, все аптеки | 1 520 мс | 3 619 мс |
-| `retail_stale_stock`, 30 дней, одна аптека | 40 мс | 901 мс |
-| `retail_stock_cover`, окно 30 дней, все аптеки | 969 мс | 9 373 мс |
-| `retail_stock_cover`, `below_days = 7`, все аптеки | 905 мс | 8 810 мс |
-| `retail_stock`, все аптеки (keyset, итоги) | 677 мс | 2 476 мс |
+| Вызов | 20 аптек, в памяти | 20 аптек, SQL | 100 аптек, в памяти | 100 аптек, SQL |
+|---|---|---|---|---|
+| `retail_stale_stock`, 90 дней, все аптеки | 1 520 мс | 1 532 мс | 3 619 мс | 3 457 мс |
+| `retail_stale_stock`, 30 дней, одна аптека | 40 мс | 91 мс | 901 мс | 989 мс |
+| `retail_stock_cover`, окно 30 дней, все аптеки | 969 мс | 645 мс | 9 373 мс | 7 973 мс |
+| `retail_stock_cover`, `below_days = 7`, все аптеки | 905 мс | 561 мс | 8 810 мс | 6 342 мс |
+| `retail_stock`, все аптеки (keyset, итоги) | 677 мс | 810 мс | 2 476 мс | 2 580 мс |
 
-Выше 1,5 с: `retail_stale_stock` по всем аптекам (обе сети) и `retail_stock_cover` по 100 аптекам. Ранжирование нужно
-перенести в SQL.
+Что ограничивает скорость (EXPLAIN ANALYZE на синтетике):
+
+* `retail_stale_stock`: последний день продажи каждого товара в аптеке считается по всей истории `retail_sales_daily`
+  этих аптек (на синтетике это все 3,24 млн строк, hash aggregate). Индекса по `(tenant_id, branch_id, item_id, sale_date)`
+  нет, PK начинается с `sale_date`. Без нового индекса или готовой даты последней продажи быстрее не станет.
+* `retail_stock_cover`: продажи окна читаются по PK `(tenant_id, branch_id, sale_date, …)`, по 30 дней на аптеку
+  (1,6 млн строк на 100 аптек). Шаг с полным соединением остатков и продаж материализован: без этого планировщик
+  перезапускал соединение на каждый товар (20 аптек — 26 с).
+* По 20 аптекам все вызовы, кроме залежавшихся по всей сети (1,5 с), укладываются в 1 с.
 
 ## Залежавшиеся товары (`retail_stale_stock`)
 

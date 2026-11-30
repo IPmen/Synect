@@ -211,6 +211,34 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         Assert.DoesNotContain(Rows(running), r => r.GetProperty("cover_days").ValueKind == JsonValueKind.Null);
     }
 
+    [Fact]
+    public async Task Stale_stock_and_cover_pages_give_the_rows_of_one_answer()
+    {
+        Require();
+        static IEnumerable<string> Keys(JsonElement b) => Rows(b).Select(r => $"{r.GetProperty("branch").GetString()}:{r.GetProperty("item").GetProperty("item_id").GetString()}");
+        foreach (var (tool, args) in new (string, Dictionary<string, object>)[] { ("retail_stale_stock", new() { ["days_without_sales"] = 2 }), ("retail_stock_cover", new()) })
+        {
+            var all = await f.CallAsync(tool, args);
+            Assert.True(Rows(all).Count >= 3, $"{tool}: too few rows to page");
+            var paged = new List<string>();
+            string? cursor = null;
+            do
+            {
+                var page = await f.CallAsync(tool, new Dictionary<string, object>(args) { ["limit"] = 2, ["cursor"] = cursor! }.Where(x => x.Value is not null).ToDictionary());
+                Assert.True(Rows(page).Count <= 2);
+                paged.AddRange(Keys(page));
+                cursor = page.GetProperty("next_cursor").GetString();
+            } while (cursor is not null);
+            Assert.Equal(Keys(all), paged);
+            // The totals do not depend on the page.
+            if (tool == "retail_stale_stock")
+                Assert.Equal(all.GetProperty("data").GetProperty("stale_value").GetRawText(),
+                    (await f.CallAsync(tool, new Dictionary<string, object>(args) { ["limit"] = 1 })).GetProperty("data").GetProperty("stale_value").GetRawText());
+        }
+        var bad = await f.CallAsync("retail_stale_stock", new { cursor = "bm90LWEtY3Vyc29y" });
+        Assert.Equal("invalid_argument", bad.GetProperty("error").GetProperty("code").GetString());
+    }
+
     /// <summary>
     /// A stock load that is not applied (an empty snapshot) keeps the last stock: the tool shows it with its old as_of and
     /// retail_freshness says the stock load of that pharmacy failed.
