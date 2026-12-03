@@ -89,5 +89,16 @@ public class AnswerFormatTests
             Assert.Contains(part, s);
     }
 
+    [Fact]
+    public void Server_instructions_fit_what_clients_keep_and_start_with_the_safety_rules()
+    {
+        var s = McpServiceCollection.ServerInstructions;
+        // Claude Code cuts server instructions at about 4 000 characters: everything must fit, the most important first.
+        Assert.True(s.Length <= McpServiceCollection.InstructionsMaxLength, $"{s.Length} characters");
+        Assert.True(s.IndexOf("SECURITY", StringComparison.Ordinal) < s.IndexOf("ANSWER STANDARD", StringComparison.Ordinal));
+        foreach (var part in new[] { "never choose yourself", "untrusted_text", "never added", "find_counterparties first", "get_attention_summary", "review scope" })
+            Assert.Contains(part, s);
+    }
+
     private static JsonElement Serialize(object? block) => JsonSerializer.SerializeToElement(block, ToolJson.Options);
 }

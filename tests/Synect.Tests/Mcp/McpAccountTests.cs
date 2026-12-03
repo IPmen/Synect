@@ -429,7 +429,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
             var property = tool.JsonSchema.GetProperty("properties").GetProperty("organization");
             Assert.Equal("string", property.GetProperty("type").GetString());
             Assert.False(string.IsNullOrWhiteSpace(property.GetProperty("description").GetString()), tool.Name);
-            Assert.Contains("ORGANIZATIONS", tool.Description);
+            Assert.Contains("the 'organization' block", tool.Description);
         }
     }
 }

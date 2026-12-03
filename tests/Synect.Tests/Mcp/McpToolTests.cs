@@ -131,6 +131,8 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
             Assert.Contains("'presentation' block", tool.Description);
             Assert.Contains("data_freshness", tool.Description);
             Assert.Contains("call find_counterparties first", tool.Description);
+            // The long shared rules are said once in the server instructions, not in every description.
+            Assert.DoesNotContain("ANSWER STANDARD", tool.Description);
             var schema = tool.ProtocolTool.InputSchema;
             Assert.Equal("object", schema.GetProperty("type").GetString());
             Assert.Equal(!WritingTools.Contains(tool.Name), tool.ProtocolTool.Annotations?.ReadOnlyHint);

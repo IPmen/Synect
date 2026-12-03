@@ -14,9 +14,8 @@ namespace Synect.Mcp.Hosting;
 public static class OrganizationParameter
 {
     public const string SingleText =
-        "Organization (client company) whose data to use: its TIN (9 or 14 digits, preferred), its name in any spelling or its id. " +
-        "Optional when the API key serves one organization. When it serves several and the user did not say which, ask the user " +
-        "(the error organization_required lists the organizations); never choose one yourself. Examples: «301234567», «Ромашка», «Romashka MChJ».";
+        "Organization: TIN (preferred), name or id. Optional when the key serves one organization; otherwise, if the user did not" +
+        " say which, ask (organization_required lists them), never choose yourself.";
 
     public const string AllowsAllText = SingleText +
         " \"all\" lists the items of every available organization together, each with its organization.";
