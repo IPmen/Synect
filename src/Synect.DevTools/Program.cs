@@ -74,6 +74,10 @@ using Synect.Infrastructure.Persistence;
 //   create-retail-branch --org <name|id> --code <code> --name <name> [--connection <id> --source-ref <id in the source>]
 //   import-retail --connection <id> --dir <path> [--org <name|id>] [--sales-window-days 7] [--delimiter ,] [--skip-invalid]
 //                 files of docs/retail/csv-import.md; checks every row first; exit 0 complete, 3 incomplete, 1 nothing written
+//   seed-retail-demo [--org "Demo аптеки"] [--account "Demo retail"] [--seed 42] [--days 400] [--lines-per-day 300] [--refresh] [--confirm-real-sources]
+//                 demo pharmacy chain of docs/retail/demo-data.md through RetailWriter; names must start with "Demo"; refuses a database with
+//                 kapitalbank/didox/1C connections without --confirm-real-sources; --refresh moves the data to yesterday without recreating it
+//   create-retail-demo-key [--account "Demo retail"]   account key (read) that sees every demo organization of the account; printed ONCE
 // Deployment (runs as the schema owner, ConnectionStrings:SynectOwner; Api and Worker never migrate at startup):
 //   migrate [--lock-timeout 5]                    applies pending migrations; every session has lock_timeout (seconds)
 //   migrate --status                              applied / pending migrations of this build; exit code 2 when not compatible
@@ -121,6 +125,7 @@ builder.Services.AddSingleton<AccountCommands>();
 builder.Services.AddSingleton<IngestCommands>();
 builder.Services.AddSingleton<ModuleCommands>();
 builder.Services.AddSingleton<RetailCommands>();
+builder.Services.AddSingleton<RetailDemoCommands>();
 builder.Services.AddSingleton<ConnectionCommands>();
 builder.Services.AddSingleton<ODataCommands>();
 
@@ -275,6 +280,10 @@ try
             return await services.GetRequiredService<RetailCommands>().CreateBranchAsync(await Tenant(), options);
         case "import-retail":
             return await services.GetRequiredService<RetailCommands>().ImportAsync((options.Get("org") ?? options.Get("tenant")) is null ? null : await Tenant(), options);
+        case "seed-retail-demo":
+            return await services.GetRequiredService<RetailDemoCommands>().SeedAsync(options);
+        case "create-retail-demo-key":
+            return await services.GetRequiredService<RetailDemoCommands>().CreateKeyAsync(options);
         case "migrate":
             return await MigrateCommand.RunAsync(builder.Configuration, options);
         case "test-db-leftovers":
@@ -284,7 +293,7 @@ try
                               "create-api-key, revoke-api-key, list-api-keys, test-db-leftovers, reconcile, rebuild-reconciliation, reconcile-eval, " +
                               "reconcile-bench, normalize-currency, attention, attention-eval, attention-bench, create-file-connection, " +
                               "import-statement, list-imports, anonymize-statement, statement-bench, delete-tenant, create-account, add-organization, " +
-                              "list-accounts, disable-organization, create-account-key, set-onboarding, import-organizations, seed-account, account-bench, list-sources, create-connection, set-credentials, test-connection, list-connections, disable-connection, sync-odata, probe-odata, create-ingest-key, revoke-ingest-key, list-ingest-keys, list-ingest-batches, send-1c-sample, enable-module, disable-module, list-modules, create-retail-connection, create-retail-branch, import-retail. See Program.cs.");
+                              "list-accounts, disable-organization, create-account-key, set-onboarding, import-organizations, seed-account, account-bench, list-sources, create-connection, set-credentials, test-connection, list-connections, disable-connection, sync-odata, probe-odata, create-ingest-key, revoke-ingest-key, list-ingest-keys, list-ingest-batches, send-1c-sample, enable-module, disable-module, list-modules, create-retail-connection, create-retail-branch, import-retail, seed-retail-demo, create-retail-demo-key. See Program.cs.");
             break;
     }
 }

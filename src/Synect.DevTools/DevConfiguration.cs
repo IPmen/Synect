@@ -20,6 +20,7 @@ public static class DevConfiguration
         "import-statement", "statement-bench", "create-connection", "disable-connection", "sync-odata", "set-credentials",
         "test-connection", "create-ingest-key", "revoke-ingest-key", "send-1c-sample", "enable-module", "disable-module",
         "migrate", "test-db-leftovers", "create-retail-connection", "create-retail-branch", "import-retail",
+        "seed-retail-demo", "create-retail-demo-key",
     };
 
     /// <summary>Adds the user-secrets (by <paramref name="addSecrets"/>) and then the environment variables, which override them.</summary>
