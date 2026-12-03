@@ -81,7 +81,9 @@ internal sealed class RetailStockConfiguration : IEntityTypeConfiguration<Retail
     public void Configure(EntityTypeBuilder<RetailStock> b)
     {
         b.ToTable("retail_stock");
-        b.HasKey(e => new { e.TenantId, e.ConnectionId, e.BranchId, e.ItemId });
+        // One row per batch; an empty series is the stock of an item without batches.
+        b.HasKey(e => new { e.TenantId, e.ConnectionId, e.BranchId, e.ItemId, e.Series });
+        b.Property(e => e.Series).HasMaxLength(RetailStock.SeriesMaxLength).HasDefaultValue(string.Empty);
         b.Property(e => e.Quantity).HasColumnType(RetailModel.Quantity);
         b.Property(e => e.Currency).CurrencyColumn();
         b.ReferencesConnection(e => new { e.TenantId, e.ConnectionId });

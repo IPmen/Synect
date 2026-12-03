@@ -300,8 +300,8 @@ public sealed class RetailTablesPostgresTests(PostgresFixture fixture) : RetailT
         {
             ["retail_sale_documents"] = "tenant_id,sale_date,id",
             ["retail_sale_lines"] = "tenant_id,sale_date,id",
-            // Stock and prices are per pharmacy (a chain's central database: one connection, many pharmacies).
-            ["retail_stock"] = "tenant_id,connection_id,branch_id,item_id",
+            // Stock and prices are per pharmacy (a chain's central database: one connection, many pharmacies); stock per batch (series).
+            ["retail_stock"] = "tenant_id,connection_id,branch_id,item_id,series",
             ["retail_prices"] = "tenant_id,connection_id,branch_id,item_id,valid_from",
             // Two currencies of one pharmacy and day are two rows.
             ["retail_sales_daily"] = "tenant_id,branch_id,sale_date,item_id,currency",

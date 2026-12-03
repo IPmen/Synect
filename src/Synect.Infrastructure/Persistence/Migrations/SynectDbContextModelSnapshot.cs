@@ -4049,6 +4049,12 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("item_id");
 
+                    b.Property<string>("Series")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("")
+                        .HasColumnName("series");
+
                     b.Property<DateTimeOffset>("AsOf")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("as_of");
@@ -4063,6 +4069,10 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnName("currency")
                         .IsFixedLength();
 
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expiry_date");
+
                     b.Property<DateTimeOffset>("LoadedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("loaded_at");
@@ -4071,7 +4081,7 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("quantity");
 
-                    b.HasKey("TenantId", "ConnectionId", "BranchId", "ItemId")
+                    b.HasKey("TenantId", "ConnectionId", "BranchId", "ItemId", "Series")
                         .HasName("pk_retail_stock");
 
                     b.HasIndex("TenantId", "BranchId")

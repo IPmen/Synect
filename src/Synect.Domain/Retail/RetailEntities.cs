@@ -84,13 +84,23 @@ public class RetailPrice : ITenantOwned
     public string Currency { get; set; } = string.Empty;
 }
 
-/// <summary>retail_stock: the CURRENT stock of an item in one pharmacy by one connection (no history).</summary>
+/// <summary>
+/// retail_stock: the CURRENT stock of an item in one pharmacy by one connection (no history), one row per batch
+/// (<see cref="Series"/>); a source without batches sends one row per item with an empty series. The stock of an item is
+/// the sum of its rows.
+/// </summary>
 public class RetailStock : ITenantOwned
 {
+    public const int SeriesMaxLength = 100;
+
     public Guid TenantId { get; set; }
     public Guid ConnectionId { get; set; }
     public Guid BranchId { get; set; }
     public Guid ItemId { get; set; }
+    /// <summary>Batch of the stock: the series (or the batch id) of the source; empty = no batch (the whole stock of the item).</summary>
+    public string Series { get; set; } = string.Empty;
+    /// <summary>Expiry date (годен до) of the batch, when the source has it.</summary>
+    public DateOnly? ExpiryDate { get; set; }
     public decimal Quantity { get; set; }
 
     /// <summary>Cost of the stock, when the source has it; <see cref="Currency"/> is then set.</summary>

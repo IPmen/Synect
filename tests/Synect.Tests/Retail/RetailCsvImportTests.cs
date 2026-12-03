@@ -181,4 +181,19 @@ public sealed class RetailCsvImportTests : IAsyncLifetime
         files[RetailCsvImporter.Branches] = "code,name,timezone\nA1,Аптека 1,Mars/Base\n";
         Assert.Contains((await ImportAsync(files)).Errors, e => e is { File: RetailCsvImporter.Branches, Line: 2 } && e.Reason.Contains("Mars/Base", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task Stock_batches_come_with_their_series_and_expiry_date_and_a_wrong_date_is_a_row_error()
+    {
+        var files = Files();
+        files[RetailCsvImporter.Stock] = "branch_code,item_source_id,quantity,series,expiry_date\nA1,i1,8,P-1,2027-03-31\nA1,i1,4.375,P-2,2027-09-30\nA1,i2,3,,\n";
+        var report = await ImportAsync(files);
+        Assert.Empty(report.Errors);
+        Assert.True(Assert.IsType<RetailWriteResult>(report.Write).IsComplete);
+        var stock = await _host.QueryAsync(_tenant, db => db.RetailStock.OrderBy(s => s.Series).Select(s => new { s.Series, s.Quantity, s.ExpiryDate }).ToListAsync());
+        Assert.Equal([":3:", "P-1:8:2027-03-31", "P-2:4.375:2027-09-30"], stock.Select(s => $"{s.Series}:{s.Quantity:0.###}:{s.ExpiryDate:yyyy-MM-dd}"));
+
+        files[RetailCsvImporter.Stock] = "branch_code,item_source_id,quantity,series,expiry_date\nA1,i1,8,P-1,31.03.2027\n";
+        Assert.Contains((await ImportAsync(files)).Errors, e => e is { File: RetailCsvImporter.Stock, Line: 2 } && e.Reason.Contains("expiry_date", StringComparison.Ordinal));
+    }
 }

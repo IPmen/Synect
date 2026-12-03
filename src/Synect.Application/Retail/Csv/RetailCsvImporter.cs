@@ -62,7 +62,7 @@ public sealed class RetailCsvImporter(RetailWriter writer, ISynectDbContext db, 
         [Branches] = ["code*", "name*", "address", "source_ref", "timezone", "is_active"],
         [Items] = ["source_id*", "name*", "branch_code", "barcodes", "manufacturer", "form", "dosage", "pack_qty", "unit", "category", "is_deleted", "source_version"],
         [Prices] = ["branch_code*", "item_source_id*", "price*", "currency", "valid_from"],
-        [Stock] = ["branch_code*", "item_source_id*", "quantity*", "cost", "currency", "as_of"],
+        [Stock] = ["branch_code*", "item_source_id*", "quantity*", "cost", "currency", "series", "expiry_date", "as_of"],
         [Documents] = ["source_id*", "branch_code*", "sold_at*", "doc_kind*", "total*", "sale_date", "number", "currency", "source_version"],
         [Lines] = ["source_line_id*", "document_source_id*", "item_source_id*", "quantity*", "price*", "amount*", "discount", "cost", "currency", "source_version"],
     };
@@ -141,7 +141,10 @@ public sealed class RetailCsvImporter(RetailWriter writer, ISynectDbContext db, 
         var prices = rows.Each(tables, Prices, r => new RetailPriceInput(r.Required("branch_code"), r.Required("item_source_id"), r.MoneyRequired("price"),
             r.Currency("currency"), r.Time("valid_from", ZoneOf(r.Required("branch_code"))) ?? now));
         var stockRows = rows.Each(tables, Stock, r => (Branch: r.Required("branch_code"), AsOf: r.Time("as_of", ZoneOf(r.Required("branch_code"))) ?? now,
-            Row: new RetailStockRow(r.Required("item_source_id"), r.DecimalRequired("quantity"), r.Money("cost"), r.Has("cost") ? r.Currency("currency") : r.Optional("currency"))));
+            Row: new RetailStockRow(r.Required("item_source_id"), r.DecimalRequired("quantity"), r.Money("cost"), r.Has("cost") ? r.Currency("currency") : r.Optional("currency"))
+            {
+                Series = r.Optional("series"), ExpiryDate = r.Date("expiry_date"),
+            }));
         var documents = rows.Each(tables, Documents, r =>
         {
             // The business day is the one the file names (sale_date, e.g. a night shift counted to the day it opened), else the

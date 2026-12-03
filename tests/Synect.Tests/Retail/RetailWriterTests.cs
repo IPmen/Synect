@@ -249,6 +249,83 @@ public abstract class RetailWriterTestsBase
     }
 
     [Fact]
+    public async Task Stock_batches_are_rows_of_one_item_and_a_newer_snapshot_moves_the_time_of_unchanged_rows()
+    {
+        Require();
+        var o = await OrgAsync("Batches");
+        await WriteAsync(o.Tenant, Full(o));
+        var a1 = await Host.QueryAsync(o.Tenant, db => db.RetailBranches.Where(b => b.Code == "A1").Select(b => b.Id).SingleAsync());
+        RetailStockRow Batch(string series, decimal qty, int month) => new("i1", qty) { Series = series, ExpiryDate = new DateOnly(2027, month, 1) };
+        Task<List<string>> A1Stock() => Host.QueryAsync(o.Tenant, async db => (await db.RetailStock.AsNoTracking().Where(s => s.BranchId == a1).ToListAsync())
+            .Select(s => $"{s.Series}:{s.Quantity:0.##}:{s.ExpiryDate:yyyy-MM}").Order(StringComparer.Ordinal).ToList());
+
+        // Two batches of i1 and i2 without batches; a duplicate batch and a too long series are rejected, the rest is applied.
+        var first = await WriteAsync(o.Tenant, new RetailPackage
+        {
+            ConnectionId = o.Conn,
+            Stock = [new RetailStockSnapshot("A1", T(Day, 18), [Batch("S1", 6m, 3), Batch("S2", 4m, 9), Batch("S2", 1m, 9), new RetailStockRow("i2", 3m),
+                Batch(new string('x', 101), 1m, 1)])],
+        });
+        Assert.Contains(first.Rejected, r => r.Key == "A1/i1/S2" && r.Reason == RetailReasons.Duplicate);
+        Assert.Contains(first.Rejected, r => r.Reason == RetailReasons.InvalidSeries);
+        Assert.Equal([":3:", "S1:6:2027-03", "S2:4:2027-09"], await A1Stock());
+        // The item state sums the batches.
+        Assert.Equal(10m, await Host.QueryAsync(o.Tenant, db => (from x in db.RetailItemBranchState join i in db.RetailItems on x.ItemId equals i.Id where x.BranchId == a1 && i.SourceId == "i1" && i.ConnectionId == o.Conn select x.StockQty).SingleAsync()));
+
+        // A newer snapshot: S1 is sold out (gone), S2 unchanged, S3 arrives. S2 is not counted as an update; its time moves.
+        var next = T(Day.AddDays(1), 9);
+        var second = await WriteAsync(o.Tenant, new RetailPackage
+        {
+            ConnectionId = o.Conn,
+            Stock = [new RetailStockSnapshot("A1", next, [Batch("S2", 4m, 9), Batch("S3", 5m, 12), new RetailStockRow("i2", 3m)])],
+        });
+        Assert.True(second.IsComplete, string.Join("; ", second.Rejected));
+        Assert.Equal((1, 0, 1), (second.Inserted, second.Updated, second.Deleted));
+        Assert.Equal([":3:", "S2:4:2027-09", "S3:5:2027-12"], await A1Stock());
+        Assert.All(await Host.QueryAsync(o.Tenant, db => db.RetailStock.AsNoTracking().Where(s => s.BranchId == a1).ToListAsync()), s => Assert.Equal(next.ToUniversalTime(), s.AsOf));
+
+        // The same snapshot again writes nothing.
+        var again = await WriteAsync(o.Tenant, new RetailPackage
+        {
+            ConnectionId = o.Conn,
+            Stock = [new RetailStockSnapshot("A1", next, [Batch("S2", 4m, 9), Batch("S3", 5m, 12), new RetailStockRow("i2", 3m)])],
+        });
+        Assert.Equal((0, 0, 0), (again.Inserted, again.Updated, again.Deleted));
+    }
+
+    [Fact]
+    public async Task A_pharmacy_that_starts_sending_batches_is_not_a_mass_delete_but_losing_most_items_is()
+    {
+        Require();
+        var o = await OrgAsync("Batch switch");
+        var items = Enumerable.Range(1, 12).Select(n => new RetailItemInput($"m{n}", $"Товар {n}")).ToList();
+        await WriteAsync(o.Tenant, new RetailPackage
+        {
+            ConnectionId = o.Conn, Branches = Branches(), Items = items,
+            Stock = [new RetailStockSnapshot("A1", T(Day, 9), items.Select(i => new RetailStockRow(i.SourceId, 5m)).ToList())],
+        });
+        // Every item now comes in two batches: every old row goes, no item is lost.
+        var batches = await WriteAsync(o.Tenant, new RetailPackage
+        {
+            ConnectionId = o.Conn,
+            Stock = [new RetailStockSnapshot("A1", T(Day, 18), items.SelectMany(i => new[]
+            {
+                new RetailStockRow(i.SourceId, 2m) { Series = "A", ExpiryDate = new DateOnly(2027, 1, 1) },
+                new RetailStockRow(i.SourceId, 3m) { Series = "B", ExpiryDate = new DateOnly(2027, 6, 1) },
+            }).ToList())],
+        });
+        Assert.True(batches.IsComplete, string.Join("; ", batches.Rejected));
+        Assert.Equal((24, 12), (batches.Inserted, batches.Deleted));
+        // Keeping 5 of the 12 items loses 7: blocked.
+        var most = await WriteAsync(o.Tenant, new RetailPackage
+        {
+            ConnectionId = o.Conn,
+            Stock = [new RetailStockSnapshot("A1", T(Day.AddDays(1), 9), items.Take(5).Select(i => new RetailStockRow(i.SourceId, 5m) { Series = "A" }).ToList())],
+        });
+        Assert.Contains(most.Rejected, r => r.Reason == RetailReasons.MassDelete);
+    }
+
+    [Fact]
     public async Task Returns_and_storno_are_negative_and_two_currencies_of_one_day_are_kept_apart()
     {
         Require();

@@ -298,47 +298,62 @@ public sealed class RetailWriter(
                 if (Branch("stock", snapshot.BranchCode, snapshot.BranchCode) is not { } b) continue;
                 _branchesOfLoad.Add(b.Id);
 
-                var desired = new Dictionary<Guid, RetailStockRow>();
-                var keepItems = new HashSet<Guid>();
+                // One row per item and batch (series; empty = no batch). A duplicate row is rejected and the stored row of that
+                // item and batch is kept, not deleted.
+                var desired = new Dictionary<(Guid Item, string Series), RetailStockRow>();
+                var keep = new HashSet<(Guid Item, string Series)>();
                 foreach (var row in snapshot.Rows)
                 {
-                    var key = $"{snapshot.BranchCode}/{row.ItemSourceId}";
+                    var series = row.Series?.Trim() ?? string.Empty;
+                    var key = series.Length == 0 ? $"{snapshot.BranchCode}/{row.ItemSourceId}" : $"{snapshot.BranchCode}/{row.ItemSourceId}/{series}";
+                    if (series.Length > RetailStock.SeriesMaxLength) { Reject("stock", key, RetailReasons.InvalidSeries, b.Id); continue; }
                     if (row.Currency is not null && !RetailMoney.IsCurrency(row.Currency)) { Reject("stock", key, RetailReasons.InvalidCurrency, b.Id); continue; }
                     if (row.CostMinor is not null && row.Currency is null) { Reject("stock", key, RetailReasons.InvalidCurrency, b.Id); continue; }
                     if (Item("stock", key, row.ItemSourceId, b.Id) is not { } item) continue;
-                    if (!desired.TryAdd(item.Id, row)) { Reject("stock", key, RetailReasons.Duplicate, b.Id); keepItems.Add(item.Id); }
+                    if (!desired.TryAdd((item.Id, series), row)) { Reject("stock", key, RetailReasons.Duplicate, b.Id); keep.Add((item.Id, series)); }
                 }
 
                 var existing = await _db.RetailStock.Where(s => s.ConnectionId == _connection.Id && s.BranchId == b.Id).ToListAsync(ct);
                 _stockThrough[b.Id] = DateOnly.FromDateTime(snapshot.AsOf.ToOffset(_o.DayOffset).DateTime);
                 if (desired.Count == 0) { Reject("stock", snapshot.BranchCode, RetailReasons.EmptySnapshot, b.Id); continue; }
-                var toDelete = existing.Where(s => !desired.ContainsKey(s.ItemId) && !keepItems.Contains(s.ItemId)).ToList();
-                if (existing.Count >= _o.StockDeleteGuardMinRows && toDelete.Count > _o.MaxStockDeleteShare * existing.Count)
+                var toDelete = existing.Where(s => !desired.ContainsKey((s.ItemId, s.Series)) && !keep.Contains((s.ItemId, s.Series))).ToList();
+                // The guard counts items, not rows: a pharmacy that starts sending batches replaces the rows of its items, it does
+                // not lose them. An item is lost when none of its rows stays.
+                var existingItems = existing.Select(s => s.ItemId).ToHashSet();
+                var staying = desired.Keys.Select(k => k.Item).Concat(keep.Select(k => k.Item)).ToHashSet();
+                var lostItems = existingItems.Count(i => !staying.Contains(i));
+                if (existingItems.Count >= _o.StockDeleteGuardMinRows && lostItems > _o.MaxStockDeleteShare * existingItems.Count)
                 {
                     Reject("stock", snapshot.BranchCode, RetailReasons.MassDelete, b.Id);
                     continue;
                 }
 
-                var byItem = existing.ToDictionary(s => s.ItemId);
-                foreach (var (itemId, row) in desired)
+                var asOf = snapshot.AsOf.ToUniversalTime();
+                var byKey = existing.ToDictionary(s => (s.ItemId, s.Series));
+                foreach (var ((itemId, series), row) in desired)
                 {
-                    if (byItem.TryGetValue(itemId, out var cur))
+                    if (byKey.TryGetValue((itemId, series), out var cur))
                     {
-                        // as_of is the time of the snapshot that last CHANGED the row: an unchanged row is not written (the time of the
-                        // latest snapshot is in retail_load_state, group stock).
-                        if (cur.Quantity == row.Quantity && cur.CostMinor == row.CostMinor && cur.Currency == row.Currency) continue;
+                        if (cur.Quantity == row.Quantity && cur.CostMinor == row.CostMinor && cur.Currency == row.Currency && cur.ExpiryDate == row.ExpiryDate)
+                        {
+                            // Unchanged by a newer snapshot: only the time of the snapshot moves (as_of is the time of the latest snapshot
+                            // that has the row), not counted as an update. The same snapshot again writes nothing.
+                            if (asOf > cur.AsOf) { cur.AsOf = asOf; cur.LoadedAt = _now; }
+                            continue;
+                        }
                         _r.Updated++;
                     }
                     else
                     {
-                        cur = new RetailStock { TenantId = tenantId, ConnectionId = _connection.Id, BranchId = b.Id, ItemId = itemId };
+                        cur = new RetailStock { TenantId = tenantId, ConnectionId = _connection.Id, BranchId = b.Id, ItemId = itemId, Series = series };
                         _db.RetailStock.Add(cur);
                         _r.Inserted++;
                     }
                     cur.Quantity = row.Quantity;
                     cur.CostMinor = row.CostMinor;
                     cur.Currency = row.Currency;
-                    cur.AsOf = snapshot.AsOf.ToUniversalTime();
+                    cur.ExpiryDate = row.ExpiryDate;
+                    cur.AsOf = asOf;
                     cur.LoadedAt = _now;
                 }
                 foreach (var gone in toDelete) _db.RetailStock.Remove(gone);

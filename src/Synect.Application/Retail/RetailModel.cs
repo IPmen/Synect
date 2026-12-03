@@ -49,12 +49,13 @@ public sealed class RetailOptions
     public int SalesWindowDays { get; set; } = 7;
 
     /// <summary>
-    /// A stock snapshot that would delete more than this share of the pharmacy's current stock rows is not applied (the load
-    /// is marked incomplete). An empty snapshot is never applied.
+    /// A stock snapshot that would remove more than this share of the pharmacy's current stock items (an item whose rows all go;
+    /// batches replaced by other batches of the item do not count) is not applied (the load is marked incomplete). An empty
+    /// snapshot is never applied.
     /// </summary>
     public double MaxStockDeleteShare { get; set; } = 0.5;
 
-    /// <summary>The share rule applies from this many current stock rows (a pharmacy with 3 items may lose 2).</summary>
+    /// <summary>The share rule applies from this many current stock items (a pharmacy with 3 items may lose 2).</summary>
     public int StockDeleteGuardMinRows { get; set; } = 10;
 
     /// <summary>Offset of the business day (Tashkent, UTC+5): "today" of the 30/90-day item state and of retail_load_state.</summary>
@@ -150,7 +151,15 @@ public sealed record RetailPriceInput(string BranchCode, string ItemSourceId, lo
 /// <summary>Full current stock of one pharmacy by this connection.</summary>
 public sealed record RetailStockSnapshot(string BranchCode, DateTimeOffset AsOf, IReadOnlyList<RetailStockRow> Rows);
 
-public sealed record RetailStockRow(string ItemSourceId, decimal Quantity, long? CostMinor = null, string? Currency = null);
+/// <summary>
+/// Stock of one item, or of one batch of it: <see cref="Series"/> is the series (or batch id) of the source, null or empty for
+/// the whole stock of an item without batches; <see cref="ExpiryDate"/> is the expiry date (годен до) of the batch.
+/// </summary>
+public sealed record RetailStockRow(string ItemSourceId, decimal Quantity, long? CostMinor = null, string? Currency = null)
+{
+    public string? Series { get; init; }
+    public DateOnly? ExpiryDate { get; init; }
+}
 
 /// <summary>
 /// All receipts of the pharmacies <see cref="BranchCodes"/> for the days <see cref="From"/>..<see cref="To"/> (inclusive):
@@ -221,6 +230,8 @@ public sealed class RetailWriteRefusedException(string message) : InvalidOperati
 public static class RetailReasons
 {
     public const string UnknownBranch = "unknown_branch";
+    /// <summary>A stock batch whose series is longer than retail_stock.series allows.</summary>
+    public const string InvalidSeries = "invalid_series";
     public const string BranchOfAnotherConnection = "branch_of_another_connection";
     public const string BranchNotInWindow = "branch_not_in_sales_window";
     public const string UnknownItem = "unknown_item";
