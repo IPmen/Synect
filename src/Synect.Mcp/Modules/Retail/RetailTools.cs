@@ -39,6 +39,7 @@ public sealed class RetailMcpModule : ISynectModule
         [RetailStockTools.Stock] = new("table", "fact", ShowRows: 10, Hint: "Quantity as of the snapshot time (as_of), not 'now'; value per currency. " + Freshness),
         [RetailStockTools.StaleStock] = new("issues", "estimate", ShowRows: 5, Hint: "Never call an item illiquid without \"по данным кассы за N дней\"; is_history_short is not stale; counted from reference_date. " + Freshness),
         [RetailStockTools.StockCover] = new("table", "estimate", ShowRows: 10, Hint: "Days of stock as an estimate from the average sales of the loaded window; no number for no_sales_in_window. " + Freshness),
+        [RetailStockTools.ExpiringStock] = new("issues", "estimate", ShowRows: 10, Hint: "First the expired value and the value at risk per currency, then the batches (item, pharmacy, series, expiry date, days left, quantity at risk). Name the pharmacies that send no expiry dates. " + Freshness),
     };
 }
 

@@ -21,6 +21,7 @@ public static class ToolExamples
         ["retail_stock"] = "«Omborda qancha dori bor?», «Чилонзордаги дорихона қолдиқлари»",
         ["retail_stale_stock"] = "«Uzoq sotilmagan dorilar qaysilar?», «Қайси дорилар уч ойдан бери сотилмаяпти?»",
         ["retail_stock_cover"] = "«Qaysi dorilar tez orada tugaydi?», «Қайси дорилар тез орада тугайди?»",
+        ["retail_expiring_stock"] = "«Qaysi dorilarning muddati tugayapti?», «Қайси дориларнинг яроқлилик муддати тугаяпти?»",
         // Sources and portfolio
         ["get_data_freshness"] = "«Ma'lumotlar qachon yangilangan?», «Bank ko'chirmasi oxirgi marta qachon yuklandi?», «Маълумотлар қачон янгиланган?»",
         ["request_data_refresh"] = "«Bank ma'lumotlarini yangila», «Didoxdan yangi hujjatlarni yukla», «Банк маълумотларини қайта юкла»",

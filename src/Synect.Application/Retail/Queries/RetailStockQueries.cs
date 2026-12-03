@@ -28,7 +28,8 @@ public sealed record RetailStockAnswer<T>(IReadOnlyList<T> Rows, IReadOnlyList<R
 /// (retail_sales_daily, retail_sales_daily_branch) and the load state; never retail_sale_lines. Stale stock and cover count
 /// from the pharmacy's last LOADED sales day (retail_load_state), not from today.
 /// </summary>
-public sealed class RetailStockQueries(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> analytics, TimeProvider time, RetailSalesQueries sales)
+public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> analytics, TimeProvider time, RetailSalesQueries sales,
+    IOptions<RetailOptions> retail)
 {
     public static readonly IReadOnlyList<string> ValueAt = ["price", "cost"];
 

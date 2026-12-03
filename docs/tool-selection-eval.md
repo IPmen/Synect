@@ -78,3 +78,4 @@
 | R12 | Какие товары не продаются три месяца? | ru | `retail_stale_stock` | `days_without_sales` = 90 |
 | R13 | Қайси дорилар тез орада тугайди? | uz-Cyrl | `retail_stock_cover` | `below_days` = 7 |
 | R14 | Покажи остатки и что скоро закончится (mix: qoldiq) | mix | `retail_stock`, `retail_stock_cover` | — |
+| R15 | Qaysi dorilarning muddati tugayapti? | uz-Latn | `retail_expiring_stock` | `within_days` = 90 |

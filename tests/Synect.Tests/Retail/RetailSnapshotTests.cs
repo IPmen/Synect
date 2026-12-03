@@ -7,7 +7,7 @@ using Synect.Tests.Postgres;
 namespace Synect.Tests.Retail;
 
 /// <summary>
-/// Snapshots of the answers of the 10 retail tools on the sales chain of <see cref="RetailSalesFixture"/> (fixed clock), in
+/// Snapshots of the answers of the 11 retail tools on the sales chain of <see cref="RetailSalesFixture"/> (fixed clock), in
 /// Snapshots/retail/{tool}.json next to this file. Ids are replaced by "id-1", "id-2"… in order of appearance, so that a
 /// snapshot depends on the answer, not on the generated UUIDs. A missing snapshot is written and the test fails once (review
 /// it); a different answer writes {tool}.received.json and fails.
@@ -28,6 +28,7 @@ public sealed partial class RetailSnapshotTests(RetailSalesFixture f) : IClassFi
         { "retail_stock", """{}""" },
         { "retail_stale_stock", """{"days_without_sales":2}""" },
         { "retail_stock_cover", """{"window_days":7}""" },
+        { "retail_expiring_stock", """{"within_days":30}""" },
     };
 
     private static string Directory([CallerFilePath] string path = "") => Path.Combine(Path.GetDirectoryName(path)!, "Snapshots", "retail");

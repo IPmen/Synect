@@ -51,8 +51,15 @@ public sealed class RetailSalesFixture : IAsyncLifetime
             ],
             Stock =
             [
-                new RetailStockSnapshot("A1", T(6, 20), [new RetailStockRow("i1", 10m), new RetailStockRow("i3", 5m)]),
-                new RetailStockSnapshot("A2", T(6, 20), [new RetailStockRow("i1", 4m)]),
+                // i1 in batches with expiry dates (today is 2026-11-07): the stock of an item is the sum of its batches, so the
+                // stock answers are those of 10 and 4 units; i3 has no batches.
+                new RetailStockSnapshot("A1", T(6, 20),
+                [
+                    new RetailStockRow("i1", 8m) { Series = "P-1120", ExpiryDate = new DateOnly(2026, 11, 20) },
+                    new RetailStockRow("i1", 2m) { Series = "P-0627", ExpiryDate = new DateOnly(2027, 6, 1) },
+                    new RetailStockRow("i3", 5m),
+                ]),
+                new RetailStockSnapshot("A2", T(6, 20), [new RetailStockRow("i1", 4m) { Series = "P-1101", ExpiryDate = new DateOnly(2026, 11, 1) }]),
             ],
             Sales = new RetailSalesInput(From, To, ["A1", "A2"])
             {
@@ -376,6 +383,48 @@ public sealed class RetailSalesToolsTests(RetailSalesFixture f) : IClassFixture<
     }
 
     [Fact]
+    public async Task Expiring_batches_sell_earliest_expiry_first_and_what_cannot_sell_in_time_is_at_risk()
+    {
+        Require();
+        static List<string> Batches(JsonElement body) => body.GetProperty("data").GetProperty("rows").EnumerateArray()
+            .Select(r => $"{r.GetProperty("branch").GetString()} {r.GetProperty("series").GetProperty("untrusted_text").GetString()} {r.GetProperty("state").GetString()} " +
+                         $"{r.GetProperty("days_left").GetInt32()} {r.GetProperty("quantity_at_risk").GetDecimal():0.##}").ToList();
+
+        // Today is 2026-11-07. A2's batch expired on 11-01; A1 sells i1 at 0.5 a day: of the 8 units expiring on 11-20 (13 days)
+        // 6.5 sell in time and 1.5 are at risk; the batch of 2027-06-01 is beyond 90 days.
+        var body = await f.CallAsync("retail_expiring_stock", new { });
+        Assert.Equal(["A2 P-1101 expired -6 4", "A1 P-1120 will_not_sell_in_time 13 1.5"], Batches(body));
+        var data = body.GetProperty("data");
+        Assert.Equal(1, data.GetProperty("expired_batches").GetInt64());
+        Assert.Equal(1, data.GetProperty("at_risk_batches").GetInt64());
+        Assert.Equal("2026-11-07", data.GetProperty("today").GetString());
+        // A1's i3 has no expiry date: not checked, and said so.
+        var gap = Assert.Single(data.GetProperty("expiry_gaps").EnumerateArray());
+        Assert.Equal("A1", gap.GetProperty("branch").GetString());
+        Assert.Equal(1, gap.GetProperty("rows_without_expiry").GetInt64());
+        Assert.True(gap.GetProperty("sends_expiry_dates").GetBoolean());
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.Contains("have none: they are not checked", StringComparison.Ordinal));
+
+        // The later batch is sold after the earlier one: 10 units at 0.5 a day last 20 days, long before 2027-06-01.
+        var far = await f.CallAsync("retail_expiring_stock", new { within_days = 210 });
+        var later = far.GetProperty("data").GetProperty("rows").EnumerateArray().Last();
+        Assert.Equal("sells_in_time", later.GetProperty("state").GetString());
+        Assert.Equal(20m, later.GetProperty("days_to_sell").GetDecimal());
+
+        Assert.Equal(["A1 P-1120 will_not_sell_in_time 13 1.5"], Batches(await f.CallAsync("retail_expiring_stock", new { include_expired = false })));
+        Assert.Equal(["A2 P-1101 expired -6 4"], Batches(await f.CallAsync("retail_expiring_stock", new { branch = "A2" })));
+        // Pages give the rows of one answer.
+        var page1 = await f.CallAsync("retail_expiring_stock", new { limit = 1 });
+        var page2 = await f.CallAsync("retail_expiring_stock", new { limit = 1, cursor = page1.GetProperty("next_cursor").GetString() });
+        Assert.Equal(Batches(body), [.. Batches(page1), .. Batches(page2)]);
+        Assert.Equal(JsonValueKind.Null, page2.GetProperty("next_cursor").ValueKind);
+        // An item without batches: nothing expiring, and its stock without an expiry date is named.
+        var vitamin = await f.CallAsync("retail_expiring_stock", new { item = "аскорбинка" });
+        Assert.Empty(Batches(vitamin));
+        Assert.Single(vitamin.GetProperty("data").GetProperty("expiry_gaps").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Another_organization_sees_nothing_and_an_account_key_needs_the_module_in_the_named_organization()
     {
         Require();
@@ -399,7 +448,7 @@ public sealed class RetailSalesToolsTests(RetailSalesFixture f) : IClassFixture<
         }
         await f.Host.InTenantAsync(pharmacy, sp => sp.GetRequiredService<Synect.Application.Modules.OrganizationModuleService>().EnableAsync(RetailModule.ModuleCode, "test", CancellationToken.None));
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, key.Key.Key);
-        Assert.Equal(67, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+        Assert.Equal(68, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
         var (ok, _) = await McpFixture.CallAsync(client, "retail_sales_summary", With(new { organization = "308888881" }));
         Assert.Equal("ok", ok.GetProperty("status").GetString());
         var (refused, _) = await McpFixture.CallAsync(client, "retail_sales_summary", With(new { organization = "308888882" }));

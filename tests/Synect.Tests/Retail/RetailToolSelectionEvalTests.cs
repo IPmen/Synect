@@ -26,6 +26,7 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         ["retail_stock"] = new { },
         ["retail_stale_stock"] = new { },
         ["retail_stock_cover"] = new { },
+        ["retail_expiring_stock"] = new { },
     };
 
     [Fact]
@@ -53,9 +54,9 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         var root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "Synect.slnx"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("Repository root not found.");
         var rows = File.ReadAllLines(Path.Combine(root, "docs", "tool-selection-eval.md")).Where(l => Regex.IsMatch(l, @"^\| R\d+ \|")).ToList();
-        Assert.Equal(14, rows.Count);
+        Assert.Equal(15, rows.Count);
         var expected = rows.SelectMany(r => Regex.Matches(r.Split('|')[4], "`([a-z_]+)`").Select(m => m.Groups[1].Value)).Distinct().ToList();
-        Assert.Equal(10, expected.Count);
+        Assert.Equal(11, expected.Count);
         Assert.Superset(new HashSet<string> { "ru", "uz-Latn", "uz-Cyrl", "mix" }, rows.Select(r => r.Split('|')[3].Trim()).ToHashSet());
 
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key);
@@ -77,7 +78,7 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key);
         var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
         var retail = tools.Where(t => t.Name.StartsWith("retail_", StringComparison.Ordinal)).ToList();
-        Assert.Equal(10, retail.Count);
+        Assert.Equal(11, retail.Count);
         Assert.All(retail, t => Assert.Contains(RetailText.Rules, t.Description, StringComparison.Ordinal));
         Assert.Equal(57, tools.Count - retail.Count);
         Assert.All(tools.Except(retail), t => Assert.DoesNotContain("retail_freshness", t.Description ?? "", StringComparison.Ordinal));
