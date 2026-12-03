@@ -236,9 +236,13 @@ public sealed class RetailDemoGenerator
         return new RetailSalesInput(from, to, Loaded.Select(b => b.Code).ToList()) { Documents = docs, Lines = lines };
     }
 
-    /// <summary>One day of one pharmacy: receipts of 1-4 lines, about 1% returns, the return spike in the last 30 days.</summary>
+    /// <summary>
+    /// One day of one pharmacy: receipts of 1-4 lines, about 1% returns, the return spike in the last 30 days. A pharmacy sells
+    /// only the items it keeps (<see cref="Keeps"/>), so sales with no stock are the planted zero-stock item only.
+    /// </summary>
     private void Day(RetailDemoBranch b, DateOnly day, List<RetailDocumentInput> docs, List<RetailLineInput> lines)
     {
+        var bi = _branchIndex[b.Code];
         var random = new Random(unchecked(_o.Seed * 1_000_003 + _branchIndex[b.Code] * 10_007 + day.DayNumber));
         var winter = day.Month is 12 or 1 or 2;
         var weekday = day.DayOfWeek == DayOfWeek.Sunday ? 0.65 : day.DayOfWeek == DayOfWeek.Saturday ? 0.85 : 1.0;
@@ -255,7 +259,9 @@ public sealed class RetailDemoGenerator
             var picked = new List<(RetailDemoItem Item, decimal Qty)>();
             for (var k = 0; k < size; k++)
             {
-                var item = Pick(random, winter);
+                var index = Pick(random, winter);
+                if (!Keeps(bi, index)) continue; // not in this pharmacy's range
+                var item = Items[index];
                 if (recent && _stale.Contains(item.SourceId)) continue; // stale items: no sale in the last 120 days
                 if (picked.Any(p => p.Item.SourceId == item.SourceId)) continue;
                 picked.Add((item, 1 + (random.NextDouble() < 0.15 ? random.Next(1, 3) : 0)));
@@ -311,12 +317,23 @@ public sealed class RetailDemoGenerator
         return (long)Math.Round(item.PriceMinor * factor / 100) * 100;
     }
 
-    private RetailDemoItem Pick(Random random, bool winter)
+    private int Pick(Random random, bool winter)
     {
-        // Weighted choice; cold remedies sell twice as much in winter.
+        // Weighted choice of an item index; cold remedies sell twice as much in winter.
         var cumulative = winter ? _cumulativeWinter : _cumulative;
         var index = Array.BinarySearch(cumulative, random.NextDouble() * cumulative[^1]);
-        return Items[Math.Min(index < 0 ? ~index : index, Items.Count - 1)];
+        return Math.Min(index < 0 ? ~index : index, Items.Count - 1);
+    }
+
+    /// <summary>
+    /// Whether a pharmacy keeps an item in its range: the same every day, about 92% of the catalog. The planted items (stale,
+    /// fast, return spike, price spread) are kept everywhere. The zero-stock item is a fast item: kept and sold, but with no stock.
+    /// </summary>
+    private bool Keeps(int branchIndex, int index)
+    {
+        var id = Items[index].SourceId;
+        return _fast.Contains(id) || _stale.Contains(id) || id == Patterns.ReturnSpikeItem || id == Patterns.PriceSpreadItem
+               || new Random(unchecked(_o.Seed * 31 + branchIndex * 1_009 + index)).NextDouble() < 0.92;
     }
 
     /// <summary>
@@ -334,7 +351,7 @@ public sealed class RetailDemoGenerator
         {
             var item = Items[index];
             if (b.Code == Patterns.ZeroStockBranch && item.SourceId == Patterns.ZeroStockItem) { rows.Add(new RetailStockRow(item.SourceId, 0m)); continue; }
-            var kept = new Random(unchecked(_o.Seed * 31 + bi * 1_009 + index)).NextDouble() < 0.92;
+            var kept = Keeps(bi, index);
             decimal qty = _fast.Contains(item.SourceId) ? Math.Max(1, (int)Math.Round(_o.LinesPerDay * b.Factor * _weights[index] / total * 1.2 * 3))
                 : _stale.Contains(item.SourceId) ? 10 + random.Next(20)
                 : kept ? 3 + random.Next(60) : 0;

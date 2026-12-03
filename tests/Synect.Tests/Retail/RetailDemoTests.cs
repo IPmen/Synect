@@ -189,6 +189,20 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
         Assert.Equal(0m, row.GetProperty("quantity").GetDecimal());
         Assert.True(row.GetProperty("sold_in_window").GetDecimal() > 0);
         Assert.Equal(0m, row.GetProperty("cover_days").GetDecimal());
+
+        // A pharmacy sells only what it keeps: in the cover window, sales with no stock are the planted item only, so the
+        // fast items are not buried under rows of zero stock.
+        var noStock = await f.SqlAsync("""
+            select b.code, i.source_id from retail_sales_daily d
+              join retail_branches b on b.id = d.branch_id join retail_items i on i.id = d.item_id
+            where d.tenant_id = @t and d.qty > 0
+              and d.sale_date > (select max(sale_date) from retail_sales_daily where tenant_id = @t) - 30
+              and not exists (select 1 from retail_stock s where s.tenant_id = @t and s.branch_id = d.branch_id and s.item_id = d.item_id and s.quantity > 0)
+            group by 1, 2
+            """);
+        var only = Assert.Single(noStock);
+        Assert.Equal(f.Generator.Patterns.ZeroStockBranch, only[0]);
+        Assert.Equal(f.Generator.Patterns.ZeroStockItem, only[1]);
     }
 
     [Fact]
