@@ -141,17 +141,17 @@ internal static class AttentionRuleSet
             (c, ct) => WaitingAsync(c, "Incoming", "2", c.Options.AwaitingOurSignatureDays, ct),
             (c, f) => ("", ""),
             (c, l) => ($"{Count(l.Count, "incoming document")} waiting for our signature for more than {c.Options.AwaitingOurSignatureDays} days",
-                "Incoming Didox documents in status 2 (awaiting our signature), by document date (see get_documents_awaiting_our_signature).")),
+                "Incoming Didox documents in status 2 (awaiting our signature), by document date (see search_documents, kind = awaiting_our_signature).")),
         new(AttentionRuleCodes.AwaitingPartnerSignature, AttentionCategory.Documents, AttentionSeverity.Low, true,
             (c, ct) => WaitingAsync(c, "Outgoing", "1", c.Options.AwaitingPartnerSignatureDays, ct),
             (c, f) => ("", ""),
             (c, l) => ($"{Count(l.Count, "outgoing document")} waiting for the partner's signature for more than {c.Options.AwaitingPartnerSignatureDays} days",
-                "Outgoing Didox documents in status 1 (awaiting partner signature), by document date (see get_documents_awaiting_partner_signature).")),
+                "Outgoing Didox documents in status 1 (awaiting partner signature), by document date (see search_documents, kind = awaiting_partner_signature).")),
         new(AttentionRuleCodes.RejectedRecently, AttentionCategory.Documents, AttentionSeverity.Medium, true, RejectedAsync,
             (c, f) => ("", ""),
             (c, l) => ($"{Count(l.Count, "document")} rejected in the last {c.Options.RejectedRecentDays} days",
                 "Didox documents in status 4 (rejected) whose last change in Didox (or, without it, when Synect saw the rejection) is recent " +
-                "(see get_rejected_documents for the rejection comments).")),
+                "(see search_documents, kind = rejected, for the rejection comments).")),
     ];
 
     // ---- Connections (LINQ: also readable on any provider) ---------------------------------------------------------

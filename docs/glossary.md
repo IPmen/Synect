@@ -33,11 +33,11 @@
 | 24 | Долг, задолженность | qarz, qarzdorlik | қарз, қарздорлик | оценка по данным банка и Didox |
 | 25 | Подпись (ЭЦП) | imzo (elektron raqamli imzo, ERI) | имзо (ЭРИ) | статусы документов |
 | 26 | Подписан | imzolangan | имзоланган | статус 3 |
-| 27 | Ожидает подписи | imzo kutilmoqda | имзо кутилмоқда | `get_documents_awaiting_our_signature` |
-| 28 | Отклонён | rad etilgan | рад этилган | статус 4, `get_rejected_documents` |
+| 27 | Ожидает подписи | imzo kutilmoqda | имзо кутилмоқда | `search_documents` (kind = awaiting_our_signature) |
+| 28 | Отклонён | rad etilgan | рад этилган | статус 4, `search_documents` (kind = rejected) |
 | 29 | Аннулирован, недействителен | bekor qilingan | бекор қилинган | статус 40 |
 | 30 | Черновик | qoralama | қоралама | статус 0 |
-| 31 | НДС | QQS (qo'shilgan qiymat solig'i) | ҚҚС | `get_vat_summary` |
+| 31 | НДС | QQS (qo'shilgan qiymat solig'i) | ҚҚС | `document_totals` (kind = vat) |
 | 32 | Сумма с НДС / без НДС | QQS bilan / QQSsiz summa | ҚҚС билан / ҚҚСсиз сумма | суммы документов |
 | 33 | Сверка (платежей с документами) | solishtirish, moslashtirish | солиштириш | `get_paid_documents` и др. |
 | 34 | Сопоставление (возможное) | moslik (ehtimoliy) | мослик (эҳтимолий) | `reasons`, `confidence` |

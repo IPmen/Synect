@@ -55,9 +55,12 @@ public sealed class AttentionReminder(TimeProvider time, IOptions<AttentionOptio
 
 /// <summary>What a tool body returns; the runner wraps it into the common answer envelope.</summary>
 /// <param name="Rows">Number of rows (list items) in Data, for the answer and tool_audit_log.</param>
+/// <param name="FormatKey">The presentation key when it is not the tool name: a merged tool shows each kind its own way
+/// (AnswerFormats.ByTool["tool:kind"]).</param>
 public sealed record ToolOutput(
     object? Data, int Rows, DataFreshness? Freshness,
-    string? NextCursor = null, bool Truncated = false, IReadOnlyList<string>? Notes = null, object? Summary = null);
+    string? NextCursor = null, bool Truncated = false, IReadOnlyList<string>? Notes = null, object? Summary = null,
+    string? FormatKey = null);
 
 /// <summary>
 /// Runs a tool body with validation, the call timeout and error mapping, and builds the answer envelope:
@@ -183,7 +186,7 @@ public sealed class ToolRunner(
                     Tool = "get_attention_items",
                 }
                 : null,
-            Presentation = AnswerFormats.Block(tool, output.Rows, truncated),
+            Presentation = AnswerFormats.Block(output.FormatKey ?? tool, output.Rows, truncated),
             Notes = notes,
         };
         return Build(envelope, isError: false, omitNullAttention: true);

@@ -14,14 +14,14 @@ using Synect.Tests.Postgres;
 namespace Synect.Tests.Safety;
 
 /// <summary>
-/// Snapshots of the answers of EVERY MCP tool (57 today, the list of McpToolTests.AllTools) on the deterministic seed data
+/// Snapshots of the answers of EVERY MCP tool and every kind of a merged tool (McpToolTests.Cases) on the deterministic seed data
 /// (McpFixture: tenant A of AnalyticsFixture), called with McpToolTests.ValidArgs through the real Streamable HTTP host with a
 /// read-only key. The four writing tools (request_data_refresh, confirm_match, reject_match, update_attention_item) answer
 /// with the scope refusal and change nothing. Purpose: a safety net before the retail module and the module registry are
 /// added (docs/retail-module-design-2026-11-28.md): any change of an existing answer shows up as a snapshot diff.
 ///
 /// Volatile values are normalized: GUIDs become &lt;guid-N&gt; in order of first appearance within one answer, and the API runs
-/// on a fixed clock (the clock of the seed data). Snapshots live next to this file (Snapshots/tools/{tool}.json).
+/// on a fixed clock (the clock of the seed data). Snapshots live next to this file (Snapshots/tools/{case}.json; a case is a tool or "tool.kind").
 /// A missing snapshot is written and the test fails once ("review and commit"); SYNECT_UPDATE_SNAPSHOTS=1 rewrites all.
 /// </summary>
 public class ToolSnapshotTests(McpFixture f) : IClassFixture<McpFixture>
@@ -56,12 +56,11 @@ public class ToolSnapshotTests(McpFixture f) : IClassFixture<McpFixture>
         await using var client = await f.ClientAsync(f.KeyA);
         var listed = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).Order().ToList();
 
-        Assert.Equal(57, listed.Count);
         Assert.Equal(McpToolTests.AllTools.Order(), listed);
         var snapshots = Directory.Exists(SnapshotDirectory())
-            ? Directory.GetFiles(SnapshotDirectory(), "*.json").Select(p => Path.GetFileNameWithoutExtension(p)!).Order().ToList()
+            ? Directory.GetFiles(SnapshotDirectory(), "*.json").Select(p => Path.GetFileNameWithoutExtension(p)!).Order(StringComparer.Ordinal).ToList()
             : [];
-        Assert.Equal(listed, snapshots);
+        Assert.Equal(McpToolTests.Cases().Select(c => c.Case).Order(StringComparer.Ordinal), snapshots);
     }
 
     [Fact]
@@ -74,10 +73,10 @@ public class ToolSnapshotTests(McpFixture f) : IClassFixture<McpFixture>
 
         var written = new List<string>();
         var changed = new List<string>();
-        foreach (var tool in McpToolTests.AllTools.Order(StringComparer.Ordinal))
+        foreach (var (tool, name, validArgs) in McpToolTests.Cases().OrderBy(c => c.Case, StringComparer.Ordinal))
         {
-            var args = ArgOverrides.TryGetValue(tool, out var custom) ? custom : McpToolTests.ValidArgs[tool];
-            var (body, _) = await McpFixture.CallAsync(client, tool, args);
+            var args = ArgOverrides.TryGetValue(tool, out var custom) ? custom : validArgs;
+            var (body, _) = await McpFixture.CallAsync(client, name, args);
             var actual = Normalize(body);
             var path = Path.Combine(SnapshotDirectory(), tool + ".json");
             if (Update || !File.Exists(path))

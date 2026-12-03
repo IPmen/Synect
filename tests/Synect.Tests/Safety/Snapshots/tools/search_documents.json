@@ -10,6 +10,7 @@
   },
   "period": null,
   "request": {
+    "kind": "search",
     "inn": "301000001",
     "date_basis": "document_date",
     "limit": 50

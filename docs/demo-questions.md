@@ -17,8 +17,8 @@
 | 10 | Кому мы больше всего платим? Покажи топ-5 поставщиков за год. | `get_top_counterparties` |
 | 11 | Сколько нам должен клиент с ИНН 300000021 по документам и оплатам? | `get_counterparty_summary` |
 | 12 | Каким контрагентам мы платили без документов в Didox? | `get_payments_without_documents` |
-| 13 | Какие документы ждут нашей подписи? | `get_documents_awaiting_our_signature` |
-| 14 | Какой НДС по входящим и исходящим документам за октябрь, отдельно по подписанным и неподписанным? | `get_vat_summary` |
+| 13 | Какие документы ждут нашей подписи? | `search_documents` (kind = awaiting_our_signature) |
+| 14 | Какой НДС по входящим и исходящим документам за октябрь, отдельно по подписанным и неподписанным? | `document_totals` (kind = vat) |
 | 15 | Обнови данные банка. | `request_data_refresh` (нужен scope `sync_request`; только ставит загрузку в очередь) |
 | 16 | Какие счета-фактуры за октябрь оплачены и когда? | `get_paid_documents` |
 | 17 | Какие наши счета клиенты ещё не оплатили? | `get_unpaid_documents` (`direction = outgoing`) |
@@ -61,7 +61,7 @@
 - «Насколько мы зависим от крупнейшего клиента?» — `get_counterparty_concentration`.
 - «Сравни оплаты поставщикам за сентябрь и октябрь» — `compare_counterparty_periods`.
 - «Найди счёт-фактуру INV-002» — `search_documents`.
-- «Какие документы отклонили в октябре и почему?» — `get_rejected_documents`.
+- «Какие документы отклонили в октябре и почему?» — `search_documents` (kind = rejected).
 
 - «Qaysi hisob-fakturalar to'lanmagan?» / «Ҳисоб-фактуралар бўйича қарздорлик» — `get_unpaid_documents` /
   `get_counterparty_balance_estimate`; модель говорит, что это возможные сопоставления и оценка, а не бухгалтерский долг.

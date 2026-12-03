@@ -1,5 +1,5 @@
 {
-  "tool": "get_rejected_documents",
+  "tool": "search_documents",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -14,70 +14,112 @@
     "days": 31
   },
   "request": {
+    "kind": "largest",
     "from": "2026-10-01",
     "to": "2026-10-31",
     "date_basis": "document_date",
     "limit": 50
   },
-  "summary": {
-    "rows": 1,
-    "complete": true,
-    "totals_by_currency": [
-      {
-        "currency": "UZS",
-        "rows": 1,
-        "amount": {
-          "amount_minor": 99000,
-          "amount": "990.00",
-          "currency": "UZS"
-        },
-        "remaining": null
-      }
-    ],
-    "by_group": null
-  },
   "data": [
     {
       "id": "<guid-2>",
-      "external_id": "E4",
+      "external_id": "E3",
       "doc_type": "002",
-      "status": "4",
-      "status_name": "rejected",
-      "status_comment": {
-        "untrusted_text": "Wrong amount"
-      },
+      "status": "3",
+      "status_name": "signed",
+      "status_comment": null,
       "owner": "outgoing",
-      "number": "INV-003",
-      "document_date": "2026-10-04",
-      "counterparty_inn": "303000003",
+      "number": "INV-002",
+      "document_date": "2026-10-03",
+      "counterparty_inn": "301000001",
       "counterparty_name": {
-        "untrusted_text": "Gamma LLC"
+        "untrusted_text": "Alpha LLC"
+      },
+      "contract_number": "C-1",
+      "contract_date": null,
+      "total": {
+        "amount_minor": 200000,
+        "amount": "2000.00",
+        "currency": "UZS"
+      },
+      "vat": {
+        "amount_minor": 21428,
+        "amount": "214.28",
+        "currency": "UZS"
+      },
+      "source_created_at": "2026-10-03T05:00:00+00:00",
+      "source_updated_at": "2026-10-03T05:00:00+00:00",
+      "age_days": null
+    },
+    {
+      "id": "<guid-3>",
+      "external_id": "E1",
+      "doc_type": "005",
+      "status": "2",
+      "status_name": "awaiting our signature",
+      "status_comment": null,
+      "owner": "incoming",
+      "number": "B-17",
+      "document_date": "2026-10-02",
+      "counterparty_inn": "302000002",
+      "counterparty_name": {
+        "untrusted_text": "Beta LLC"
       },
       "contract_number": null,
       "contract_date": null,
       "total": {
-        "amount_minor": 99000,
-        "amount": "990.00",
+        "amount_minor": 30000,
+        "amount": "300.00",
         "currency": "UZS"
       },
       "vat": {
-        "amount_minor": 0,
-        "amount": "0.00",
+        "amount_minor": 3214,
+        "amount": "32.14",
         "currency": "UZS"
       },
-      "source_created_at": "2026-10-04T05:00:00+00:00",
-      "source_updated_at": "2026-10-04T05:00:00+00:00",
+      "source_created_at": "2026-10-02T05:00:00+00:00",
+      "source_updated_at": "2026-10-02T05:00:00+00:00",
+      "age_days": null
+    },
+    {
+      "id": "<guid-4>",
+      "external_id": "E6",
+      "doc_type": "002",
+      "status": "3",
+      "status_name": "signed",
+      "status_comment": null,
+      "owner": "outgoing",
+      "number": "INV-004",
+      "document_date": "2026-10-31",
+      "counterparty_inn": "301000001",
+      "counterparty_name": {
+        "untrusted_text": "Alpha LLC"
+      },
+      "contract_number": null,
+      "contract_date": null,
+      "total": {
+        "amount_minor": 11000,
+        "amount": "110.00",
+        "currency": "UZS"
+      },
+      "vat": {
+        "amount_minor": 1178,
+        "amount": "11.78",
+        "currency": "UZS"
+      },
+      "source_created_at": "2026-10-31T20:00:00+00:00",
+      "source_updated_at": "2026-10-31T20:00:00+00:00",
       "age_days": null
     }
   ],
-  "returned_rows": 1,
+  "returned_rows": 3,
   "truncated": false,
   "next_cursor": null,
   "data_freshness": {
     "generated_at": "2026-11-07T10:00:00+00:00",
     "sources": [
       {
-        "connection_id": "<guid-3>",
+        "connection_id": "<guid-5>",
         "connection_name": {
           "untrusted_text": "Didox (fake) <suffix>"
         },
@@ -93,7 +135,7 @@
         "data_groups": null
       },
       {
-        "connection_id": "<guid-4>",
+        "connection_id": "<guid-6>",
         "connection_name": {
           "untrusted_text": "Kapital Bank (fake) <suffix>"
         },

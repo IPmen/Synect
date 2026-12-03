@@ -38,8 +38,8 @@ public sealed class ModuleListCacheTests(RetailIsolationFixture f) : IClassFixtu
         }
     }
 
-    /// <summary>The 57 core tools plus the tools of the retail module.</summary>
-    private static readonly int WithModule = 57 + new Synect.Mcp.Modules.Retail.RetailMcpModule().ToolTypes.SelectMany(Synect.Mcp.Modules.ModuleCatalog.ToolNames).Count();
+    /// <summary>The core tools plus the tools of the retail module.</summary>
+    private static readonly int WithModule = Synect.Tests.Mcp.McpToolTests.AllTools.Length + new Synect.Mcp.Modules.Retail.RetailMcpModule().ToolTypes.SelectMany(Synect.Mcp.Modules.ModuleCatalog.ToolNames).Count();
 
     private bool _fail;
     private readonly CapturingLoggerProvider _logs = new();
@@ -74,8 +74,8 @@ public sealed class ModuleListCacheTests(RetailIsolationFixture f) : IClassFixtu
         await using var shopClient = await f.ClientAsync(api, withModule.Key);
         var start = CountingResolver.Calls;
 
-        Assert.Equal(57, await CountToolsAsync(plainClient));
-        Assert.Equal(57, await CountToolsAsync(plainClient));
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, await CountToolsAsync(plainClient));
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, await CountToolsAsync(plainClient));
         Assert.Equal(WithModule, await CountToolsAsync(shopClient));
         Assert.Equal(WithModule, await CountToolsAsync(shopClient));
         Assert.Equal(2, CountingResolver.Calls - start); // one read per key
@@ -86,8 +86,8 @@ public sealed class ModuleListCacheTests(RetailIsolationFixture f) : IClassFixtu
         Assert.Equal("module_not_enabled", refused.GetProperty("error").GetProperty("code").GetString());
         Assert.Equal(WithModule, await CountToolsAsync(shopClient));
         f.Host.Time.Advance(TimeSpan.FromSeconds(61));
-        Assert.Equal(57, await CountToolsAsync(shopClient));
-        Assert.Equal(57, await CountToolsAsync(plainClient));
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, await CountToolsAsync(shopClient));
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, await CountToolsAsync(plainClient));
         Assert.Equal(4, CountingResolver.Calls - start);
     }
 
@@ -99,7 +99,7 @@ public sealed class ModuleListCacheTests(RetailIsolationFixture f) : IClassFixtu
         var (_, key) = await OrgAsync(module: true);
         await using var client = await f.ClientAsync(api, key.Key);
         _fail = true;
-        Assert.Equal(57, await CountToolsAsync(client));
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, await CountToolsAsync(client));
         Assert.Contains(_logs.Lines, l => l.Contains("only the core tools are listed", StringComparison.Ordinal));
         // The failure is not cached: once the database answers, the module tools are back.
         _fail = false;

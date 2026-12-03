@@ -22,8 +22,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         "get_transactions_for_day", "find_idle_accounts", "check_balance_integrity",
         "find_counterparties", "get_counterparty_payments", "get_top_counterparties", "get_counterparty_summary", "compare_counterparty_periods",
         "get_counterparty_changes", "get_payments_without_documents", "get_counterparty_concentration",
-        "get_documents_awaiting_our_signature", "get_documents_awaiting_partner_signature", "get_document_counts",
-        "get_rejected_documents", "search_documents", "get_largest_documents", "get_vat_summary",
+        "search_documents", "document_totals",
         "request_data_refresh",
         "get_paid_documents", "get_unpaid_documents", "get_partially_paid_documents", "get_unmatched_payments", "get_signed_unpaid_acts",
         "get_multi_document_payments", "get_amount_differences", "get_payments_without_reference", "get_payment_delay_stats",
@@ -37,6 +36,27 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         // 1C catalog: stock and prices.
         "get_1c_stock", "get_1c_stock_summary", "get_1c_prices",
     ];
+
+    /// <summary>The other kinds of merged tools ("tool.kind"; the tool's ValidArgs call covers its default kind).</summary>
+    public static readonly Dictionary<string, object?> KindArgs = new()
+    {
+        ["search_documents.awaiting_our_signature"] = new { kind = "awaiting_our_signature" },
+        ["search_documents.awaiting_partner_signature"] = new { kind = "awaiting_partner_signature" },
+        ["search_documents.rejected"] = new { kind = "rejected", from = "2026-10-01", to = "2026-10-31" },
+        ["search_documents.largest"] = new { kind = "largest", from = "2026-10-01", to = "2026-10-31" },
+        ["document_totals.counts"] = new { kind = "counts", from = "2026-10-01", to = "2026-10-31" },
+    };
+
+    /// <summary>Every call of the safety tests: each tool with ValidArgs, plus every other kind of a merged tool (KindArgs).</summary>
+    public static IReadOnlyList<(string Case, string Tool, object? Args)> Cases() =>
+        AllTools.Select(t => (t, t, ValidArgs[t])).Concat(KindArgs.Select(k => (k.Key, k.Key.Split('.')[0], k.Value))).ToList();
+
+    /// <summary>The presentation key of an answer: the tool, or "tool:kind" for a merged tool (kind as echoed in 'request').</summary>
+    public static string FormatKey(JsonElement body)
+    {
+        var tool = body.GetProperty("tool").GetString()!;
+        return AnswerFormats.ByTool.ContainsKey(tool) ? tool : $"{tool}:{body.GetProperty("request").GetProperty("kind").GetString()}";
+    }
 
     /// <summary>Tools over every organization of the key (stage 6.5).</summary>
     public static readonly string[] PortfolioTools = ["list_organizations", "get_portfolio_overview", "get_connections_overview"];
@@ -69,13 +89,8 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["get_counterparty_changes"] = new { from = "2026-10-01", to = "2026-10-31", kind = "new" },
         ["get_payments_without_documents"] = October,
         ["get_counterparty_concentration"] = new { from = "2026-10-01", to = "2026-10-31", direction = "incoming" },
-        ["get_documents_awaiting_our_signature"] = null,
-        ["get_documents_awaiting_partner_signature"] = null,
-        ["get_document_counts"] = October,
-        ["get_rejected_documents"] = October,
         ["search_documents"] = new { inn = Alpha },
-        ["get_largest_documents"] = October,
-        ["get_vat_summary"] = October,
+        ["document_totals"] = new { kind = "vat", from = "2026-10-01", to = "2026-10-31" },
         ["request_data_refresh"] = new { source = "all" },
         ["get_paid_documents"] = October,
         ["get_unpaid_documents"] = October,
@@ -153,9 +168,9 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         await using var client = await f.ClientAsync(f.KeyASync);
         // review tools: McpReconciliationTests, McpAttentionTests; portfolio tools carry freshness per organization row
         // (McpAccountTests).
-        foreach (var tool in AllTools.Except(ReviewTools).Except(PortfolioTools))
+        foreach (var (_, tool, args) in Cases().Where(c => !ReviewTools.Contains(c.Tool) && !PortfolioTools.Contains(c.Tool)))
         {
-            var (body, raw) = await McpFixture.CallAsync(client, tool, ValidArgs[tool]);
+            var (body, raw) = await McpFixture.CallAsync(client, tool, args);
             Assert.True(raw.IsError != true, $"{tool}: {body}");
             Assert.Equal("ok", body.GetProperty("status").GetString());
             Assert.Equal(tool, body.GetProperty("tool").GetString());
@@ -166,7 +181,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
             Assert.True(body.TryGetProperty("truncated", out _), tool);
             Assert.True(body.TryGetProperty("period", out _), tool);
             var presentation = body.GetProperty("presentation");
-            Assert.Equal(AnswerFormats.ByTool[tool].View.ToString().ToLowerInvariant(), presentation.GetProperty("view").GetString());
+            Assert.Equal(AnswerFormats.ByTool[FormatKey(body)].View.ToString().ToLowerInvariant(), presentation.GetProperty("view").GetString());
             Assert.True(presentation.TryGetProperty("basis", out _), tool);
             Assert.True(presentation.TryGetProperty("more_on_request", out _), tool);
         }
@@ -227,7 +242,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyA);
-        var (body, _) = await McpFixture.CallAsync(client, "get_vat_summary", new { from = "2026-09-01", to = "2026-10-31" });
+        var (body, _) = await McpFixture.CallAsync(client, "document_totals", new { kind = "vat", from = "2026-09-01", to = "2026-10-31" });
         var outgoing = body.GetProperty("data").GetProperty("by_owner").EnumerateArray()
             .Single(o => o.GetProperty("owner").GetString() == "outgoing");
         // E3 (status 3, VAT 21 428) and E6 (status 3, VAT 1 178) are signed; E2 (status 1, VAT 16 071) awaits the partner.
@@ -252,11 +267,11 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyA);
         var period = new { from = "2026-09-01", to = "2026-10-31" };
-        var (all, _) = await McpFixture.CallAsync(client, "get_rejected_documents", period);
+        var (all, _) = await McpFixture.CallAsync(client, "search_documents", new { kind = "rejected", period.from, period.to });
         var rows = all.GetProperty("data").EnumerateArray().ToList();
         Assert.NotEmpty(rows);
 
-        var (first, _) = await McpFixture.CallAsync(client, "get_rejected_documents", new { period.from, period.to, limit = 1 });
+        var (first, _) = await McpFixture.CallAsync(client, "search_documents", new { kind = "rejected", period.from, period.to, limit = 1 });
         var summary = first.GetProperty("summary");
         Assert.Equal(rows.Count, summary.GetProperty("rows").GetInt32());
         Assert.True(summary.GetProperty("complete").GetBoolean());
@@ -270,7 +285,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
 
         if (first.GetProperty("next_cursor").GetString() is { } cursor)
         {
-            var (second, _) = await McpFixture.CallAsync(client, "get_rejected_documents", new { period.from, period.to, limit = 1, cursor });
+            var (second, _) = await McpFixture.CallAsync(client, "search_documents", new { kind = "rejected", period.from, period.to, limit = 1, cursor });
             Assert.False(second.TryGetProperty("summary", out _));
         }
     }
@@ -303,6 +318,9 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     [InlineData("get_largest_transactions", """{"from":"2026-10-01","to":"2026-10-31","cursor":"not a cursor!"}""", "next_cursor")]
     [InlineData("get_balance_history", """{"from":"2026-10-01","to":"2026-10-31","account_id":"abc"}""", "UUID")]
     [InlineData("search_documents", """{"from":"2026-10-01"}""", "Give both")]
+    [InlineData("search_documents", """{"kind":"awaiting_our_signature","inn":"301000001"}""", "'inn' does not apply to kind = awaiting_our_signature")]
+    [InlineData("search_documents", """{"kind":"signed"}""", "must be one of: search, awaiting_our_signature")]
+    [InlineData("document_totals", """{"kind":"vat","from":"2026-10-01","to":"2026-10-31","limit":5}""", "'limit' does not apply to kind = vat")]
     public async Task Invalid_arguments_give_clear_english_errors(string tool, string args, string expected)
     {
         RequirePostgres();

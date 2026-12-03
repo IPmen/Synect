@@ -44,13 +44,10 @@ public static class ToolExamples
         ["get_counterparty_concentration"] = "«Tushumning qancha qismi bitta mijozdan?», «Тушумнинг қанча қисми битта мижоздан?»",
         ["find_counterparties"] = "«Romashka MChJ INN qanday?», «Ромашка МЧЖ ИНН қандай?»",
         // Documents
-        ["get_documents_awaiting_our_signature"] = "«Qaysi hujjatlar imzomizni kutmoqda?», «Imzolanmagan hisob-fakturalar», «Қайси ҳужжатлар имзомизни кутмоқда?»",
-        ["get_documents_awaiting_partner_signature"] = "«Kontragent qaysi hujjatlarni imzolamadi?», «Контрагент қайси ҳужжатларни имзоламади?»",
-        ["get_document_counts"] = "«Oktabrda nechta hisob-faktura bor?», «Октябрда нечта ҳисоб-фактура бор?»",
-        ["get_rejected_documents"] = "«Rad etilgan hujjatlar bormi?», «Рад этилган ҳисоб-фактуралар», «Рад этилган ҳужжатлар борми?»",
-        ["search_documents"] = "«15-sonli hisob-fakturani top», «7-sonli shartnoma bo'yicha hujjatlar», «15-сонли ҳисоб-фактурани топ»",
-        ["get_largest_documents"] = "«Eng katta hisob-fakturalar qaysilar?», «Энг катта ҳисоб-фактуралар қайсилар?»",
-        ["get_vat_summary"] = "«Oktabr uchun QQS qancha?», «Октябрь учун ҚҚС қанча?»",
+        ["search_documents"] = "«15-sonli hisob-fakturani top», «15-сонли ҳисоб-фактурани топ» (search); «Qaysi hujjatlar imzomizni kutmoqda?», " +
+            "«Қайси ҳужжатлар имзомизни кутмоқда?» (awaiting_our_signature); «Kontragent qaysi hujjatlarni imzolamadi?» (awaiting_partner_signature); " +
+            "«Rad etilgan hujjatlar bormi?», «Рад этилган ҳужжатлар борми?» (rejected); «Eng katta hisob-fakturalar qaysilar?» (largest)",
+        ["document_totals"] = "«Oktabr uchun QQS qancha?», «Октябрь учун ҚҚС қанча?» (vat); «Oktabrda nechta hisob-faktura bor?», «Октябрда нечта ҳисоб-фактура бор?» (counts)",
         // Reconciliation
         ["get_paid_documents"] = "«Qaysi hisob-fakturalar to'langan?», «Қайси ҳисоб-фактуралар тўланган?»",
         ["get_unpaid_documents"] = "«To'lanmagan hisob-fakturalar», «Qaysi dalolatnomalar to'lanmagan?», «Тўланмаган ҳисоб-фактуралар»",

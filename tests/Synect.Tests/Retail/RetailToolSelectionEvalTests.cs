@@ -35,7 +35,7 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
         var tools = new RetailMcpModule().ToolTypes.SelectMany(ModuleCatalog.ToolNames).Order().ToList();
         Assert.Equal(Calls.Keys.Order(), tools);
-        Assert.Equal(57, AnswerFormats.ByTool.Count);
+        Assert.Equal(Synect.Tests.Mcp.AnswerFormatTests.CoreTools().Count, AnswerFormats.ByTool.Keys.Select(k => k.Split(':')[0]).Distinct().Count());
         foreach (var tool in tools)
         {
             Assert.DoesNotContain(tool, AnswerFormats.ByTool.Keys);
@@ -80,7 +80,7 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         var retail = tools.Where(t => t.Name.StartsWith("retail_", StringComparison.Ordinal)).ToList();
         Assert.Equal(11, retail.Count);
         Assert.All(retail, t => Assert.Contains(RetailText.Rules, t.Description, StringComparison.Ordinal));
-        Assert.Equal(57, tools.Count - retail.Count);
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, tools.Count - retail.Count);
         Assert.All(tools.Except(retail), t => Assert.DoesNotContain("retail_freshness", t.Description ?? "", StringComparison.Ordinal));
         // The shared server instructions name no pharmacy rule and no retail tool.
         var instructions = client.ServerInstructions ?? "";

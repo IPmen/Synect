@@ -39,13 +39,13 @@
 | 23 | Romashka MChJga qancha to'ladik? | uz-Latn | `find_counterparties`, затем `get_counterparty_payments` | `query`, `inn` |
 | 24 | Кто наши крупнейшие клиенты за год? | ru | `get_top_counterparties` | `from`, `to`, `direction` |
 | 25 | Энг катта мижозларимиз кимлар? | uz-Cyrl | `get_top_counterparties` | `from`, `to` |
-| 26 | Какие ЭСФ ждут нашей подписи? | ru | `get_documents_awaiting_our_signature` | `organization` |
-| 27 | Qaysi hujjatlar imzomizni kutmoqda? | uz-Latn | `get_documents_awaiting_our_signature` | `organization` |
-| 28 | Рад этилган ҳисоб-фактуралар борми? | uz-Cyrl | `get_rejected_documents` | `from`, `to` |
+| 26 | Какие ЭСФ ждут нашей подписи? | ru | `search_documents` | `kind` = awaiting_our_signature, `organization` |
+| 27 | Qaysi hujjatlar imzomizni kutmoqda? | uz-Latn | `search_documents` | `kind` = awaiting_our_signature, `organization` |
+| 28 | Рад этилган ҳисоб-фактуралар борми? | uz-Cyrl | `search_documents` | `kind` = rejected, `from`, `to` |
 | 29 | Найди счёт-фактуру № 15 | ru | `search_documents` | `number` = 15 |
 | 30 | 7-sonli shartnoma bo'yicha hujjatlar | uz-Latn | `search_documents` | `contract_number` = 7 |
-| 31 | НДС за октябрь по 404802601 | ru | `get_vat_summary` | `organization`, `from`, `to` |
-| 32 | Oktabr uchun QQS qancha? | uz-Latn | `get_vat_summary` | `from`, `to` |
+| 31 | НДС за октябрь по 404802601 | ru | `document_totals` | `kind` = vat, `organization`, `from`, `to` |
+| 32 | Oktabr uchun QQS qancha? | uz-Latn | `document_totals` | `kind` = vat, `from`, `to` |
 | 33 | Какие акты и ЭСФ не оплачены? | ru | `get_unpaid_documents` | `from`, `to` |
 | 34 | Тўланмаган ҳисоб-фактуралар | uz-Cyrl | `get_unpaid_documents` | `from`, `to` |
 | 35 | Какие поступления не сопоставлены с документами? | ru | `get_unmatched_payments` | `direction` = incoming |

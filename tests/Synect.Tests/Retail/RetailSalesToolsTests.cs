@@ -448,7 +448,7 @@ public sealed class RetailSalesToolsTests(RetailSalesFixture f) : IClassFixture<
         }
         await f.Host.InTenantAsync(pharmacy, sp => sp.GetRequiredService<Synect.Application.Modules.OrganizationModuleService>().EnableAsync(RetailModule.ModuleCode, "test", CancellationToken.None));
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, key.Key.Key);
-        Assert.Equal(68, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length + 11, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
         var (ok, _) = await McpFixture.CallAsync(client, "retail_sales_summary", With(new { organization = "308888881" }));
         Assert.Equal("ok", ok.GetProperty("status").GetString());
         var (refused, _) = await McpFixture.CallAsync(client, "retail_sales_summary", With(new { organization = "308888882" }));

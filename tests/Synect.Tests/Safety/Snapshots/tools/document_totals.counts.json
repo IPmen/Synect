@@ -1,5 +1,5 @@
 {
-  "tool": "get_documents_awaiting_our_signature",
+  "tool": "document_totals",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -8,67 +8,76 @@
     },
     "tin": null
   },
-  "period": null,
-  "request": {
-    "limit": 50
+  "period": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "days": 31
   },
-  "summary": {
-    "rows": 1,
-    "complete": true,
-    "totals_by_currency": [
-      {
-        "currency": "UZS",
-        "rows": 1,
-        "amount": {
-          "amount_minor": 30000,
-          "amount": "300.00",
-          "currency": "UZS"
-        },
-        "remaining": null
-      }
-    ],
-    "by_group": null
+  "request": {
+    "kind": "counts",
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "date_basis": "document_date",
+    "limit": 50
   },
   "data": [
     {
-      "id": "<guid-2>",
-      "external_id": "E1",
+      "owner": "incoming",
+      "status": "0",
+      "status_name": "draft",
       "doc_type": "005",
+      "count": 1,
+      "total": {
+        "amount_minor": 5000,
+        "amount": "50.00",
+        "currency": "UZS"
+      }
+    },
+    {
+      "owner": "incoming",
       "status": "2",
       "status_name": "awaiting our signature",
-      "status_comment": null,
-      "owner": "incoming",
-      "number": "B-17",
-      "document_date": "2026-10-02",
-      "counterparty_inn": "302000002",
-      "counterparty_name": {
-        "untrusted_text": "Beta LLC"
-      },
-      "contract_number": null,
-      "contract_date": null,
+      "doc_type": "005",
+      "count": 1,
       "total": {
         "amount_minor": 30000,
         "amount": "300.00",
         "currency": "UZS"
-      },
-      "vat": {
-        "amount_minor": 3214,
-        "amount": "32.14",
+      }
+    },
+    {
+      "owner": "outgoing",
+      "status": "3",
+      "status_name": "signed",
+      "doc_type": "002",
+      "count": 2,
+      "total": {
+        "amount_minor": 211000,
+        "amount": "2110.00",
         "currency": "UZS"
-      },
-      "source_created_at": "2026-10-02T05:00:00+00:00",
-      "source_updated_at": "2026-10-02T05:00:00+00:00",
-      "age_days": 36
+      }
+    },
+    {
+      "owner": "outgoing",
+      "status": "4",
+      "status_name": "rejected",
+      "doc_type": "002",
+      "count": 1,
+      "total": {
+        "amount_minor": 99000,
+        "amount": "990.00",
+        "currency": "UZS"
+      }
     }
   ],
-  "returned_rows": 1,
+  "returned_rows": 4,
   "truncated": false,
   "next_cursor": null,
   "data_freshness": {
     "generated_at": "2026-11-07T10:00:00+00:00",
     "sources": [
       {
-        "connection_id": "<guid-3>",
+        "connection_id": "<guid-2>",
         "connection_name": {
           "untrusted_text": "Didox (fake) <suffix>"
         },
@@ -84,7 +93,7 @@
         "data_groups": null
       },
       {
-        "connection_id": "<guid-4>",
+        "connection_id": "<guid-3>",
         "connection_name": {
           "untrusted_text": "Kapital Bank (fake) <suffix>"
         },
@@ -109,12 +118,12 @@
     "tool": "get_attention_items"
   },
   "presentation": {
-    "view": "documents",
+    "view": "kpi",
     "basis": "fact",
     "chart": null,
-    "show_rows": 10,
+    "show_rows": null,
     "more_on_request": false,
-    "how": "First the count and the total from 'summary' when present, then up to show_rows rows: number, date, counterparty, amount, status. Start with the answer itself, never with a line about looking up or loading data. Answer exactly what was asked. No internal codes or field names: say what they mean. Show currencies separately without saying they are not added. Freshness in one short line; repeat a note only when it changes the meaning."
+    "how": "The key figure in bold on its own line with period and currency, then one or two lines of explanation. Start with the answer itself, never with a line about looking up or loading data. Answer exactly what was asked. No internal codes or field names: say what they mean. Show currencies separately without saying they are not added. Freshness in one short line; repeat a note only when it changes the meaning."
   },
   "notes": [
     "Didox amounts are treated as UZS.",

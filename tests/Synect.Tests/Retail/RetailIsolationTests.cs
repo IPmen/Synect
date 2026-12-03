@@ -218,8 +218,8 @@ public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixtu
         var key = await f.Host.InTenantAsync(shop, sp => sp.GetRequiredService<ApiKeyService>().CreateAsync("listing", [ApiKey.ScopeRead], CancellationToken.None));
         await using (var client = await f.ClientAsync(api, key.Key))
         {
-            // Without the module: the 57 tools of the core; the module check is one synect_key_modules query per tools/list.
-            Assert.Equal(57, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+            // Without the module: the tools of the core; the module check is one synect_key_modules query per tools/list.
+            Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
             Assert.Equal(1, counter.Calls);
             var (refused, _) = await McpFixture.CallAsync(client, "retail_find_items", new { query = "paratsetamol" });
             Assert.Equal("module_not_enabled", refused.GetProperty("error").GetProperty("code").GetString());
@@ -231,7 +231,7 @@ public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixtu
         await using (var client = await f.ClientAsync(api, key.Key))
         {
             var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).ToList();
-            Assert.Equal(57 + new Synect.Mcp.Modules.Retail.RetailMcpModule().ToolTypes.SelectMany(ModuleCatalog.ToolNames).Count(), tools.Count);
+            Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length + new Synect.Mcp.Modules.Retail.RetailMcpModule().ToolTypes.SelectMany(ModuleCatalog.ToolNames).Count(), tools.Count);
             Assert.Contains("retail_find_items", tools);
             Assert.Contains("retail_prices", tools);
         }

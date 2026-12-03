@@ -1,5 +1,5 @@
 {
-  "tool": "get_documents_awaiting_partner_signature",
+  "tool": "search_documents",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -8,8 +8,16 @@
     },
     "tin": null
   },
-  "period": null,
+  "period": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "days": 31
+  },
   "request": {
+    "kind": "rejected",
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "date_basis": "document_date",
     "limit": 50
   },
   "summary": {
@@ -20,8 +28,8 @@
         "currency": "UZS",
         "rows": 1,
         "amount": {
-          "amount_minor": 150000,
-          "amount": "1500.00",
+          "amount_minor": 99000,
+          "amount": "990.00",
           "currency": "UZS"
         },
         "remaining": null
@@ -32,33 +40,35 @@
   "data": [
     {
       "id": "<guid-2>",
-      "external_id": "E2",
+      "external_id": "E4",
       "doc_type": "002",
-      "status": "1",
-      "status_name": "awaiting partner signature",
-      "status_comment": null,
-      "owner": "outgoing",
-      "number": "INV-001",
-      "document_date": "2026-09-20",
-      "counterparty_inn": "301000001",
-      "counterparty_name": {
-        "untrusted_text": "Alpha LLC"
+      "status": "4",
+      "status_name": "rejected",
+      "status_comment": {
+        "untrusted_text": "Wrong amount"
       },
-      "contract_number": "C-1",
+      "owner": "outgoing",
+      "number": "INV-003",
+      "document_date": "2026-10-04",
+      "counterparty_inn": "303000003",
+      "counterparty_name": {
+        "untrusted_text": "Gamma LLC"
+      },
+      "contract_number": null,
       "contract_date": null,
       "total": {
-        "amount_minor": 150000,
-        "amount": "1500.00",
+        "amount_minor": 99000,
+        "amount": "990.00",
         "currency": "UZS"
       },
       "vat": {
-        "amount_minor": 16071,
-        "amount": "160.71",
+        "amount_minor": 0,
+        "amount": "0.00",
         "currency": "UZS"
       },
-      "source_created_at": "2026-09-20T05:00:00+00:00",
-      "source_updated_at": "2026-09-20T05:00:00+00:00",
-      "age_days": 48
+      "source_created_at": "2026-10-04T05:00:00+00:00",
+      "source_updated_at": "2026-10-04T05:00:00+00:00",
+      "age_days": null
     }
   ],
   "returned_rows": 1,

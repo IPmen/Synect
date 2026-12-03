@@ -111,13 +111,14 @@ public static class AnswerFormats
         ["get_counterparty_concentration"] = Chart(ChartKind.Bar),
 
         // Didox documents.
-        ["get_documents_awaiting_our_signature"] = Docs(),
-        ["get_documents_awaiting_partner_signature"] = Docs(),
-        ["get_document_counts"] = Kpi(),
-        ["get_rejected_documents"] = Docs(),
-        ["search_documents"] = Docs(),
-        ["get_largest_documents"] = Docs(),
-        ["get_vat_summary"] = Compare() with { Hint = "Take the differences from vat_difference_outgoing_minus_incoming; never subtract yourself." },
+        // A merged tool has one presentation per kind: "tool:kind" (ToolOutput.FormatKey).
+        ["search_documents:search"] = Docs(),
+        ["search_documents:awaiting_our_signature"] = Docs(),
+        ["search_documents:awaiting_partner_signature"] = Docs(),
+        ["search_documents:rejected"] = Docs(),
+        ["search_documents:largest"] = Docs(),
+        ["document_totals:vat"] = Compare() with { Hint = "Take the differences from vat_difference_outgoing_minus_incoming; never subtract yourself." },
+        ["document_totals:counts"] = Kpi(),
 
         // Reconciliation of payments with documents.
         ["get_paid_documents"] = Docs(AnswerBasis.PossibleMatch),

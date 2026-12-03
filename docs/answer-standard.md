@@ -49,10 +49,10 @@ Synect отдаёт данные и подсказку формата, поэт�
 | `text` | 1–2 предложения | `get_data_freshness`, `find_counterparties`, `confirm_match` |
 | `kpi` | **главная цифра** жирным отдельной строкой с периодом и валютой, затем 1–2 строки пояснения | `get_account_balances`, `get_counterparty_payments`, `get_counterparty_balance_estimate` |
 | `table` | Markdown-таблица не больше `show_rows` строк всего (не на каждую валюту), 2–5 столбцов, одно значение в ячейке | `get_largest_transactions`, `get_1c_settlement_balances`, `get_1c_stock` |
-| `comparison` | две стороны рядом и разница | `compare_counterparty_periods`, `get_vat_summary`, `compare_bank_balances_with_1c` |
+| `comparison` | две стороны рядом и разница | `compare_counterparty_periods`, `document_totals` (kind = vat), `compare_bank_balances_with_1c` |
 | `chart` | простой график через инструмент графиков или визуализаций клиента (линия — динамика, столбцы — структура/рейтинг); если его нет — таблица из 2–4 столбцов | `get_balance_history`, `get_cash_flow`, `get_top_counterparties` |
 | `issues` | сначала количество и общая сумма, затем до `show_rows` строк (крупные и старые первыми) с основанием каждой | `get_unmatched_payments`, `compare_bank_with_1c`, `get_attention_items` |
-| `documents` | номер, дата, контрагент, сумма, статус | `get_unpaid_documents`, `get_documents_awaiting_our_signature`, `get_1c_documents` |
+| `documents` | номер, дата, контрагент, сумма, статус | `get_unpaid_documents`, `search_documents` (kind = awaiting_our_signature), `get_1c_documents` |
 | `details` | один объект с причинами | `get_match_details` |
 
 Полная карта — `AnswerFormats.ByTool`; тест `AnswerFormatTests` проверяет, что подсказка есть у каждого инструмента.
@@ -61,8 +61,8 @@ Synect отдаёт данные и подсказку формата, поэт�
 
 Первая страница списков проблем и документов (`get_unmatched_payments`, `get_unpaid_documents`, `get_paid_documents`,
 `get_partially_paid_documents`, `get_signed_unpaid_acts`, `get_payments_without_reference`, `get_account_mismatches`,
-`get_possible_duplicate_payments`, `get_documents_awaiting_our_signature`, `get_documents_awaiting_partner_signature`,
-`get_rejected_documents`) несёт итог всего списка (`ListSummary`):
+`get_possible_duplicate_payments`, `search_documents` (kind = awaiting_our_signature), `search_documents` (kind = awaiting_partner_signature),
+`search_documents` (kind = rejected)) несёт итог всего списка (`ListSummary`):
 
 ```json
 "summary": { "rows": 114, "complete": true,
@@ -72,7 +72,7 @@ Synect отдаёт данные и подсказку формата, поэт�
 
 `by_group` есть у несопоставленных платежей (причина: `currency_not_reconciled`, `without_inn`, `no_matching_document`,
 `counterparty_has_no_documents`), `remaining` — у документов сверки. Итог считается по всему списку до 2000 строк
-(`complete = false`, если строк больше). `get_vat_summary` возвращает готовую разницу
+(`complete = false`, если строк больше). `document_totals` (kind = vat) возвращает готовую разницу
 `vat_difference_outgoing_minus_incoming`. Модель берёт количество, суммы и разницы отсюда, а не считает сама.
 
 ## 3. Визуальные правила

@@ -296,11 +296,11 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         var plainKey = await f.Host.InTenantAsync(plain, sp => sp.GetRequiredService<ApiKeyService>().CreateAsync("plain", [ApiKey.ScopeRead], CancellationToken.None));
         await using (var client = await f.Inner.ClientAsync(f.Inner.Api, plainKey.Key))
         {
-            Assert.Equal(57, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+            Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
             var (refused, _) = await McpFixture.CallAsync(client, "retail_stock_cover", new { });
             Assert.Equal("module_not_enabled", refused.GetProperty("error").GetProperty("code").GetString());
         }
         await using (var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key))
-            Assert.Equal(68, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+            Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length + 11, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
     }
 }

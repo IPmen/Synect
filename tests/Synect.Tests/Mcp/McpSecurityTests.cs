@@ -23,8 +23,8 @@ public class McpKeyLeakTests(McpFixture f) : IClassFixture<McpFixture>
         // Successful, failing and unauthenticated traffic with every key.
         await using (var client = await f.ClientAsync(f.KeyA))
         {
-            foreach (var tool in McpToolTests.AllTools.Where(t => t != "request_data_refresh"))
-                texts.Add((await McpFixture.CallAsync(client, tool, McpToolTests.ValidArgs[tool])).Body.GetRawText());
+            foreach (var (_, tool, args) in McpToolTests.Cases().Where(c => c.Tool != "request_data_refresh"))
+                texts.Add((await McpFixture.CallAsync(client, tool, args)).Body.GetRawText());
             texts.Add((await McpFixture.CallAsync(client, "get_cash_flow", new { from = "x", to = "y" })).Body.GetRawText());
             texts.Add((await McpFixture.CallAsync(client, "request_data_refresh")).Body.GetRawText());
         }

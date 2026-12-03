@@ -7,10 +7,19 @@ namespace Synect.Tests.Mcp;
 /// <summary>The answer standard: every tool has a presentation hint, and the hint is consistent with the data it labels.</summary>
 public class AnswerFormatTests
 {
+    /// <summary>The tools named by AnswerFormats.ByTool ("tool" or "tool:kind").</summary>
+    public static List<string> CoreTools() => AnswerFormats.ByTool.Keys.Select(k => k.Split(':')[0]).Distinct().Order().ToList();
+
     [Fact]
     public void Every_tool_has_a_presentation_hint_and_no_hint_is_left_over()
     {
-        Assert.Equal(McpToolTests.AllTools.Order(), AnswerFormats.ByTool.Keys.Order());
+        Assert.Equal(McpToolTests.AllTools.Order(), CoreTools());
+        // A merged tool has a presentation for every kind and none for the tool alone.
+        foreach (var (tool, kinds) in new[] { ("search_documents", Synect.Mcp.Tools.DocumentTools.SearchKinds), ("document_totals", Synect.Mcp.Tools.DocumentTools.TotalsKinds) })
+        {
+            Assert.False(AnswerFormats.ByTool.ContainsKey(tool));
+            Assert.Equal(kinds.Select(k => $"{tool}:{k}").Order(), AnswerFormats.ByTool.Keys.Where(k => k.StartsWith(tool + ":", StringComparison.Ordinal)).Order());
+        }
     }
 
     [Fact]

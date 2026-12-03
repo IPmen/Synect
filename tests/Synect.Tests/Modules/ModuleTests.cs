@@ -193,7 +193,7 @@ public class ModuleTests(ModuleFixture f) : IClassFixture<ModuleFixture>
 
         var tools = await ToolsAsync(client);
         Assert.DoesNotContain(TestModuleTools.Ping, tools);
-        // The core tools are exactly the 57 of the snapshots, also with a module registered.
+        // The core tools are exactly those of McpToolTests.AllTools, also with a module registered.
         Assert.Equal(McpToolTests.AllTools.Order(), tools.Order());
 
         var (body, raw) = await McpFixture.CallAsync(client, TestModuleTools.Ping);

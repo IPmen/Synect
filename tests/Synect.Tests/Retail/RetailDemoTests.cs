@@ -364,7 +364,7 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
         Require();
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key);
         var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).ToList();
-        Assert.Equal(68, tools.Count);
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length + 11, tools.Count);
         Assert.Equal(11, tools.Count(t => t.StartsWith("retail_", StringComparison.Ordinal)));
     }
 }
