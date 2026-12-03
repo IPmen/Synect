@@ -206,6 +206,33 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
     }
 
     [Fact]
+    public async Task Expired_and_slowly_expiring_batches_are_found_and_the_pharmacy_without_expiry_dates_is_named()
+    {
+        Require();
+        var p = f.Generator.Patterns;
+        var expired = await f.CallAsync("retail_expiring_stock", new { item = Barcode(p.ExpiredItem) });
+        var rows = Rows(expired);
+        Assert.True(rows.Count >= 4, $"{NameOf(p.ExpiredItem)}: {rows.Count} expired batches");
+        Assert.All(rows, r => Assert.Equal("expired", r.GetProperty("state").GetString()));
+        Assert.DoesNotContain(rows, r => r.GetProperty("branch").GetString() == p.NoExpiryBranch);
+        Assert.True(expired.GetProperty("data").GetProperty("expired_batches").GetInt64() >= 4);
+
+        // 40 units expiring in 30 days of an item that sells less than one a day: most of the batch will not sell in time.
+        var slow = Rows(await f.CallAsync("retail_expiring_stock", new { item = Barcode(p.ExpiringSlowItem), include_expired = false }));
+        var full = new[] { "YUN", "CHI", "YAK" };
+        foreach (var branch in full)
+        {
+            var row = Assert.Single(slow, r => r.GetProperty("branch").GetString() == branch);
+            Assert.Equal("will_not_sell_in_time", row.GetProperty("state").GetString());
+            Assert.True(row.GetProperty("quantity_at_risk").GetDecimal() > 10m, $"{branch}: {row}");
+        }
+
+        var gap = Assert.Single(expired.GetProperty("data").GetProperty("expiry_gaps").EnumerateArray(), g => g.GetProperty("branch").GetString() == p.NoExpiryBranch);
+        Assert.False(gap.GetProperty("sends_expiry_dates").GetBoolean());
+        Assert.Contains(expired.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("No expiry dates in the stock of", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_return_spike_item_tops_the_returns_and_the_leader_and_outsider_are_planted()
     {
         Require();
@@ -332,13 +359,13 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
     }
 
     [Fact]
-    public async Task The_demo_key_lists_57_core_and_10_retail_tools()
+    public async Task The_demo_key_lists_57_core_and_11_retail_tools()
     {
         Require();
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key);
         var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).ToList();
-        Assert.Equal(67, tools.Count);
-        Assert.Equal(10, tools.Count(t => t.StartsWith("retail_", StringComparison.Ordinal)));
+        Assert.Equal(68, tools.Count);
+        Assert.Equal(11, tools.Count(t => t.StartsWith("retail_", StringComparison.Ordinal)));
     }
 }
 

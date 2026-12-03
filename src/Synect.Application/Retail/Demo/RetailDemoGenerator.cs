@@ -21,7 +21,17 @@ public sealed record RetailDemoItem(string SourceId, string Name, string Categor
 /// <summary>The planted patterns: which items and pharmacies show what (the tests look for each one).</summary>
 public sealed record RetailDemoPatterns(
     IReadOnlyList<string> StaleItems, IReadOnlyList<string> FastItems, string ZeroStockItem, string ZeroStockBranch, string ReturnSpikeItem,
-    string Leader, string Outsider, string PriceSpreadItem, string PartialCostBranch, string FailedBranch, string NotConnectedBranch, string ShortHistoryBranch);
+    string Leader, string Outsider, string PriceSpreadItem, string PartialCostBranch, string FailedBranch, string NotConnectedBranch, string ShortHistoryBranch)
+{
+    /// <summary>A stale item whose batch expired 20 days before the last day, in every pharmacy that has stock.</summary>
+    public string ExpiredItem { get; init; } = "";
+
+    /// <summary>A slow item with a batch of 40 expiring 30 days after the last day: most of it will not sell in time.</summary>
+    public string ExpiringSlowItem { get; init; } = "";
+
+    /// <summary>The pharmacy whose software sends no expiry dates (its stock is not checked).</summary>
+    public string NoExpiryBranch { get; init; } = "";
+}
 
 /// <summary>
 /// Deterministic demo data of a pharmacy chain in Tashkent (invented names): 5 pharmacies with a full history, one connected
@@ -48,7 +58,10 @@ public sealed class RetailDemoGenerator
         var fast = Items.Where((_, i) => i % 150 == 7).Select(i => i.SourceId).ToList();
         Patterns = new RetailDemoPatterns(stale, fast, ZeroStockItem: fast[0], ZeroStockBranch: "YUN", ReturnSpikeItem: Items[33].SourceId,
             Leader: "YUN", Outsider: "YAK", PriceSpreadItem: Items[12].SourceId, PartialCostBranch: "MIR", FailedBranch: "SER", NotConnectedBranch: "SHA",
-            ShortHistoryBranch: "OLM");
+            ShortHistoryBranch: "OLM")
+        {
+            ExpiredItem = stale[0], ExpiringSlowItem = Items[45].SourceId, NoExpiryBranch = "MIR",
+        };
         _stale = stale.ToHashSet(StringComparer.Ordinal);
         _fast = fast.ToHashSet(StringComparer.Ordinal);
         // The fast items sell like the best sellers: three times the heaviest weight of the catalog.
@@ -332,14 +345,15 @@ public sealed class RetailDemoGenerator
     private bool Keeps(int branchIndex, int index)
     {
         var id = Items[index].SourceId;
-        return _fast.Contains(id) || _stale.Contains(id) || id == Patterns.ReturnSpikeItem || id == Patterns.PriceSpreadItem
+        return _fast.Contains(id) || _stale.Contains(id) || id == Patterns.ReturnSpikeItem || id == Patterns.PriceSpreadItem || id == Patterns.ExpiringSlowItem
                || new Random(unchecked(_o.Seed * 31 + branchIndex * 1_009 + index)).NextDouble() < 0.92;
     }
 
     /// <summary>
     /// Stock of a pharmacy at a day's end. Which items a pharmacy keeps does not change from day to day (about 92% of the
     /// catalog; a snapshot never looks like a mass deletion), the quantities do. The stale items have stock; the fast items
-    /// about three days of their sales (cover below 7 days); the zero-stock item has none in its pharmacy.
+    /// about three days of their sales (cover below 7 days); the zero-stock item has none in its pharmacy. Stock comes in
+    /// batches with expiry dates (<see cref="Batches"/>), except in the pharmacy without expiry dates.
     /// </summary>
     private RetailStockSnapshot Stock(RetailDemoBranch b, DateOnly day)
     {
@@ -355,10 +369,47 @@ public sealed class RetailDemoGenerator
             decimal qty = _fast.Contains(item.SourceId) ? Math.Max(1, (int)Math.Round(_o.LinesPerDay * b.Factor * _weights[index] / total * 1.2 * 3))
                 : _stale.Contains(item.SourceId) ? 10 + random.Next(20)
                 : kept ? 3 + random.Next(60) : 0;
-            if (qty > 0)
-                rows.Add(new RetailStockRow(item.SourceId, qty, b.PartialCost ? null : (long)Math.Round(PriceIn(b, item) * qty * 0.68m), b.PartialCost ? null : "UZS"));
+            if (qty > 0) rows.AddRange(Batches(b, bi, index, qty));
         }
         return new RetailStockSnapshot(b.Code, At(day, 21), rows);
+    }
+
+    /// <summary>
+    /// The batches of one item in one pharmacy. Series and expiry dates depend on the pharmacy and the item, not on the day, so
+    /// that daily snapshots keep their batches: one batch, or two (the earlier with a third of the stock) for about 40% of the
+    /// items; expiry 5 to 25 months after the last day, about 3% within 20 to 90 days. Planted: the
+    /// expired item (one batch, expired 20 days ago), the slow expiring item (40 units in 30 days and a later batch), the fast
+    /// items (one batch in a year). The pharmacy without expiry dates sends one row per item with no series.
+    /// </summary>
+    private IEnumerable<RetailStockRow> Batches(RetailDemoBranch b, int bi, int index, decimal qty)
+    {
+        var item = Items[index];
+        RetailStockRow Row(decimal q, string? series, DateOnly? expiry) =>
+            new(item.SourceId, q, b.PartialCost ? null : (long)Math.Round(PriceIn(b, item) * q * 0.68m), b.PartialCost ? null : "UZS") { Series = series, ExpiryDate = expiry };
+        if (b.Code == Patterns.NoExpiryBranch) { yield return Row(qty, null, null); yield break; }
+
+        var random = new Random(unchecked(_o.Seed * 131 + bi * 7_919 + index * 31));
+        var lot = $"L{(index * 37 + bi * 11) % 9000 + 1000}";
+        if (item.SourceId == Patterns.ExpiredItem) { yield return Row(qty, lot + "-1", LastDay.AddDays(-20)); yield break; }
+        if (item.SourceId == Patterns.ExpiringSlowItem)
+        {
+            yield return Row(40m, lot + "-1", LastDay.AddDays(30));
+            yield return Row(qty, lot + "-2", LastDay.AddDays(400));
+            yield break;
+        }
+        if (_fast.Contains(item.SourceId)) { yield return Row(qty, lot + "-1", LastDay.AddDays(365)); yield break; }
+
+        var soon = random.NextDouble() < 0.03;
+        var first = LastDay.AddDays(soon ? 20 + random.Next(70) : 150 + random.Next(600));
+        // Whether an item comes in two batches does not depend on the day's quantity (at least 3 units), else a rerun of an older
+        // snapshot would remove and add batches.
+        if (random.NextDouble() < 0.4)
+        {
+            var early = Math.Max(1, Math.Round(qty / 3));
+            yield return Row(early, lot + "-1", first);
+            yield return Row(qty - early, lot + "-2", first.AddDays(90 + random.Next(270)));
+        }
+        else yield return Row(qty, lot + "-1", first);
     }
 
     private static DateTimeOffset At(DateOnly day, int hour, int minute = 0) => new(day.ToDateTime(new TimeOnly(hour, minute)), Tashkent);
