@@ -178,7 +178,7 @@ public sealed class IngestCommands(IServiceProvider services)
         {
             Console.WriteLine($"Expected for 2026-10-01..2026-10-31 (pairs without a difference: {Accounting1CGoldenSet.MatchedPayments} payments, {Accounting1CGoldenSet.MatchedDocuments} documents):");
             foreach (var e in Accounting1CGoldenSet.Expected) Console.WriteLine($"  {e.Tool,-22} {e.Kind,-16} {e.Key,-22} {e.Case}");
-            Console.WriteLine($"  compare_bank_balances_with_1c: the USD account differs by {OneCMirror.Money(Accounting1CGoldenSet.UsdBalanceDifference)}");
+            Console.WriteLine($"  compare_with_1c (kind = bank_balances): the USD account differs by {OneCMirror.Money(Accounting1CGoldenSet.UsdBalanceDifference)}");
         }
         return sent.Rejected == 0 ? 0 : 1;
     }

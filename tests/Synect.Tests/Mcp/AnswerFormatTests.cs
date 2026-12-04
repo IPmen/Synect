@@ -21,7 +21,9 @@ public class AnswerFormatTests
                      ("document_payment_status", Synect.Mcp.Tools.ReconciliationTools.PaymentStatusKinds),
                      ("bank_balances", Synect.Mcp.Tools.MoneyTools.BalanceKinds),
                      ("counterparty", Synect.Mcp.Tools.CounterpartyTools.CounterpartyKinds), ("top_counterparties", Synect.Mcp.Tools.CounterpartyTools.TopKinds),
-                     ("counterparty_changes", Synect.Mcp.Tools.CounterpartyTools.ChangeKinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
+                     ("counterparty_changes", Synect.Mcp.Tools.CounterpartyTools.ChangeKinds),
+                     ("get_1c_balances", Synect.Mcp.Tools.AccountingTools.BalanceKinds), ("compare_with_1c", Synect.Mcp.Tools.AccountingTools.CompareKinds),
+                     ("get_1c_goods", Synect.Mcp.Tools.CatalogTools.GoodsKinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
                      ("payment_issues", Synect.Mcp.Tools.ReconciliationTools.PaymentIssueKinds), ("matches", Synect.Mcp.Tools.ReconciliationTools.MatchKinds),
                  })
         {
@@ -46,13 +48,13 @@ public class AnswerFormatTests
     // Findings of rules are never presented as facts.
     [InlineData("payment_issues:unmatched", "possible_discrepancy")]
     [InlineData("payment_issues:duplicates", "possible_discrepancy")]
-    [InlineData("compare_bank_with_1c", "possible_discrepancy")]
+    [InlineData("compare_with_1c:bank", "possible_discrepancy")]
     [InlineData("get_attention_items", "possible_discrepancy")]
     [InlineData("document_payment_status:paid", "possible_match")]
     [InlineData("matches:details", "possible_match")]
     // Debt by bank and Didox is an estimate; debt by 1C is the accounting figure.
     [InlineData("counterparty:balance_estimate", "estimate")]
-    [InlineData("get_1c_settlement_balances", "fact")]
+    [InlineData("get_1c_balances:settlements", "fact")]
     [InlineData("bank_balances:current", "fact")]
     public void Basis_tells_facts_from_estimates_and_findings(string tool, string basis)
     {

@@ -5,7 +5,7 @@ using Synect.Tests.Postgres;
 namespace Synect.Tests.Accounting1C;
 
 /// <summary>
-/// get_1c_stock, get_1c_stock_summary and get_1c_prices over a small pharmacy catalog sent through the real 1C receiver:
+/// get_1c_goods (kind stock, summary and prices) over a small pharmacy catalog sent through the real 1C receiver:
 /// 2 pharmacies, 3 medicines, a default retail and a wholesale price type, stock with zero and negative rows.
 /// </summary>
 public class CatalogToolsTests(AccountingFixture f) : IClassFixture<AccountingFixture>
@@ -75,7 +75,7 @@ public class CatalogToolsTests(AccountingFixture f) : IClassFixture<AccountingFi
         RequirePostgres();
         await SendCatalogAsync();
 
-        var latin = Rows(await AskAsync("get_1c_stock", new { search = "paratsetamol" }), "stock");
+        var latin = Rows(await AskAsync("get_1c_goods", new { kind = "stock", search = "paratsetamol" }), "stock");
         Assert.Equal(2, latin.Count);
         Assert.All(latin, r => Assert.Equal("Парацетамол 500 мг", Name(r)));
         var chilanzar = latin.Single(r => Name(r, "warehouse") == "Аптека Чиланзар");
@@ -84,10 +84,10 @@ public class CatalogToolsTests(AccountingFixture f) : IClassFixture<AccountingFi
         Assert.Equal(120000m, Amount(chilanzar.GetProperty("value")));
         Assert.Null(Amount(latin.Single(r => Name(r, "warehouse") == "Аптека Юнусабад").GetProperty("value")));
 
-        var byBarcode = Rows(await AskAsync("get_1c_stock", new { search = OneCSampleClient.Barcode(1) }), "stock");
+        var byBarcode = Rows(await AskAsync("get_1c_goods", new { kind = "stock", search = OneCSampleClient.Barcode(1) }), "stock");
         Assert.Equal(2, byBarcode.Count);
 
-        var body = await AskAsync("get_1c_stock", new { search = "ибупрофен", warehouse = "чиланзар" });
+        var body = await AskAsync("get_1c_goods", new { kind = "stock", search = "ибупрофен", warehouse = "чиланзар" });
         var ibuprofen = Assert.Single(Rows(body, "stock"));
         Assert.Equal(2m, ibuprofen.GetProperty("available").GetDecimal());
         Assert.True(body.GetProperty("data").GetProperty("price_type").GetProperty("is_default").GetBoolean());
@@ -99,11 +99,11 @@ public class CatalogToolsTests(AccountingFixture f) : IClassFixture<AccountingFi
         RequirePostgres();
         await SendCatalogAsync();
 
-        Assert.Equal(2, Rows(await AskAsync("get_1c_stock", new { state = "out_of_stock" }), "stock").Count);
-        var negative = Assert.Single(Rows(await AskAsync("get_1c_stock", new { state = "negative" }), "stock"));
+        Assert.Equal(2, Rows(await AskAsync("get_1c_goods", new { kind = "stock", state = "out_of_stock" }), "stock").Count);
+        var negative = Assert.Single(Rows(await AskAsync("get_1c_goods", new { kind = "stock", state = "negative" }), "stock"));
         Assert.Equal("Ибупрофен 200 мг", Name(negative));
-        Assert.Equal(3, Rows(await AskAsync("get_1c_stock", new { max_quantity = 5 }), "stock").Count);
-        Assert.Equal(2, Rows(await AskAsync("get_1c_stock", new { warehouse = "юнусабад" }), "stock").Count);
+        Assert.Equal(3, Rows(await AskAsync("get_1c_goods", new { kind = "stock", max_quantity = 5 }), "stock").Count);
+        Assert.Equal(2, Rows(await AskAsync("get_1c_goods", new { kind = "stock", warehouse = "юнусабад" }), "stock").Count);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class CatalogToolsTests(AccountingFixture f) : IClassFixture<AccountingFi
         RequirePostgres();
         await SendCatalogAsync();
 
-        var body = await AskAsync("get_1c_stock_summary");
+        var body = await AskAsync("get_1c_goods", new { kind = "summary" });
         var data = body.GetProperty("data");
         Assert.Equal(3, data.GetProperty("active_items").GetInt64());
         Assert.Equal(2, data.GetProperty("price_types").GetInt64());
@@ -140,14 +140,14 @@ public class CatalogToolsTests(AccountingFixture f) : IClassFixture<AccountingFi
         static List<(string Type, decimal Price, bool IsDefault)> Prices(JsonElement item) => item.GetProperty("prices").EnumerateArray()
             .Select(p => (Name(p, "price_type"), (decimal)Amount(p.GetProperty("price"))!, p.GetProperty("is_default").GetBoolean())).ToList();
 
-        var paracetamol = Assert.Single(Items(await AskAsync("get_1c_prices", new { search = "парацетамол" })));
+        var paracetamol = Assert.Single(Items(await AskAsync("get_1c_goods", new { kind = "prices", search = "парацетамол" })));
         Assert.Equal([("Розничная", 12000m, true), ("Оптовая", 10000m, false)], Prices(paracetamol));
 
-        var wholesale = Items(await AskAsync("get_1c_prices", new { price_type = "опт" }));
+        var wholesale = Items(await AskAsync("get_1c_goods", new { kind = "prices", price_type = "опт" }));
         Assert.Equal(["Витамин C", "Парацетамол 500 мг"], wholesale.Select(i => Name(i)).Order(StringComparer.Ordinal));
         Assert.All(wholesale, i => Assert.All(Prices(i), p => Assert.Equal("Оптовая", p.Type)));
 
-        var noRetail = Assert.Single(Items(await AskAsync("get_1c_prices", new { price_type = "розн", without_price = true })));
+        var noRetail = Assert.Single(Items(await AskAsync("get_1c_goods", new { kind = "prices", price_type = "розн", without_price = true })));
         Assert.Equal("Витамин C", Name(noRetail));
     }
 
@@ -155,7 +155,7 @@ public class CatalogToolsTests(AccountingFixture f) : IClassFixture<AccountingFi
     public async Task An_organization_without_a_catalog_gets_empty_answers_with_a_note()
     {
         RequirePostgres();
-        var body = await f.AskAsync(f.GoldenKey, "get_1c_stock_summary");
+        var body = await f.AskAsync(f.GoldenKey, "get_1c_goods", new { kind = "summary" });
         Assert.Empty(body.GetProperty("data").GetProperty("warehouses").EnumerateArray());
         Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.Contains("no stock yet"));
     }

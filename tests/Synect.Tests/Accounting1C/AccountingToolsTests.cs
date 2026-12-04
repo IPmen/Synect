@@ -9,12 +9,20 @@ namespace Synect.Tests.Accounting1C;
 /// <summary>The 1C questions through the real MCP transport on the 1C golden set (known right answers).</summary>
 public class AccountingToolsTests(AccountingFixture f) : IClassFixture<AccountingFixture>
 {
-    private static readonly object October = new { from = "2026-10-01", to = "2026-10-31" };
 
-    public static readonly string[] Tools =
+    public static readonly string[] Tools = ["get_1c_documents", "get_1c_balances", "compare_with_1c"];
+
+    /// <summary>Every kind of the 1C tools with arguments that answer on the golden set.</summary>
+    private static readonly (string Tool, object? Args)[] Calls =
     [
-        "get_1c_documents", "get_1c_payment_orders", "get_1c_settlement_balances", "get_1c_bank_account_balances",
-        "compare_bank_with_1c", "compare_didox_with_1c", "compare_bank_balances_with_1c", "compare_counterparty_with_1c",
+        ("get_1c_documents", null),
+        ("get_1c_documents", new { kind = "payment_orders" }),
+        ("get_1c_balances", new { kind = "settlements" }),
+        ("get_1c_balances", new { kind = "bank_accounts" }),
+        ("compare_with_1c", new { kind = "bank", from = "2026-10-01", to = "2026-10-31" }),
+        ("compare_with_1c", new { kind = "didox", from = "2026-10-01", to = "2026-10-31" }),
+        ("compare_with_1c", new { kind = "bank_balances" }),
+        ("compare_with_1c", new { kind = "counterparty", inn = A, from = "2026-10-01", to = "2026-10-31" }),
     ];
 
     private void RequirePostgres() => Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
@@ -42,7 +50,7 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
     public async Task Bank_statement_against_1c_finds_exactly_the_planted_differences()
     {
         RequirePostgres();
-        var body = await f.AskAsync(f.GoldenKey, "compare_bank_with_1c", October);
+        var body = await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "bank", from = "2026-10-01", to = "2026-10-31" });
         var summary = Data(body).GetProperty("summary");
         Assert.Equal(Accounting1CGoldenSet.MatchedPayments, summary.GetProperty("matched_without_difference").GetInt32());
         Assert.Equal(4, summary.GetProperty("total_differences").GetInt32());
@@ -71,7 +79,7 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
     public async Task Didox_against_1c_finds_exactly_the_planted_differences()
     {
         RequirePostgres();
-        var body = await f.AskAsync(f.GoldenKey, "compare_didox_with_1c", October);
+        var body = await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "didox", from = "2026-10-01", to = "2026-10-31" });
         var summary = Data(body).GetProperty("summary");
         Assert.Equal(Accounting1CGoldenSet.MatchedDocuments, summary.GetProperty("matched_without_difference").GetInt32());
 
@@ -96,10 +104,10 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
     }
 
     [Fact]
-    public async Task Kinds_filter_and_paging_walk_the_same_rows()
+    public async Task Differences_filter_and_paging_walk_the_same_rows()
     {
         RequirePostgres();
-        var only = await f.AskAsync(f.GoldenKey, "compare_bank_with_1c", new { from = "2026-10-01", to = "2026-10-31", kinds = "missing_in_1c,missing_in_source" });
+        var only = await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "bank", from = "2026-10-01", to = "2026-10-31", differences = "missing_in_1c,missing_in_source" });
         Assert.Equal(["missing_in_1c", "missing_in_bank"], List(Data(only).GetProperty("differences")).Select(r => r.GetProperty("kind").GetString()));
         // The summary still counts every kind.
         Assert.Equal(4, Data(only).GetProperty("summary").GetProperty("total_differences").GetInt32());
@@ -108,7 +116,7 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
         string? cursor = null;
         for (var i = 0; i < 6; i++)
         {
-            var page = await f.AskAsync(f.GoldenKey, "compare_didox_with_1c", new { from = "2026-10-01", to = "2026-10-31", limit = 1, cursor });
+            var page = await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "didox", from = "2026-10-01", to = "2026-10-31", limit = 1, cursor });
             kinds.AddRange(List(Data(page).GetProperty("differences")).Select(r => r.GetProperty("kind").GetString()!));
             cursor = Text(page, "next_cursor");
             if (cursor is null) break;
@@ -116,7 +124,7 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
         Assert.Equal(["missing_in_1c", "missing_in_didox", "amount_differs", "not_posted_in_1c"], kinds);
 
         // A period without the planted payment does not report it.
-        var early = await f.AskAsync(f.GoldenKey, "compare_bank_with_1c", new { from = "2026-10-01", to = "2026-10-09" });
+        var early = await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "bank", from = "2026-10-01", to = "2026-10-09" });
         Assert.Equal(0, Data(early).GetProperty("summary").GetProperty("total_differences").GetInt32());
     }
 
@@ -124,24 +132,24 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
     public async Task An_unchanged_mirror_agrees_completely()
     {
         RequirePostgres();
-        foreach (var tool in new[] { "compare_bank_with_1c", "compare_didox_with_1c" })
+        foreach (var kind in new[] { "bank", "didox" })
         {
-            var body = await f.AskAsync(f.CleanKey, tool, October);
+            var body = await f.AskAsync(f.CleanKey, "compare_with_1c", new { kind, from = "2026-10-01", to = "2026-10-31" });
             Assert.Equal(0, Data(body).GetProperty("summary").GetProperty("total_differences").GetInt32());
             Assert.Empty(List(Data(body).GetProperty("differences")));
         }
-        Assert.Equal(23, Data(await f.AskAsync(f.CleanKey, "compare_bank_with_1c", October)).GetProperty("summary").GetProperty("matched_without_difference").GetInt32());
-        Assert.Equal(24, Data(await f.AskAsync(f.CleanKey, "compare_didox_with_1c", October)).GetProperty("summary").GetProperty("matched_without_difference").GetInt32());
-        Assert.All(List(Data(await f.AskAsync(f.CleanKey, "compare_bank_balances_with_1c"))), r => Assert.Equal("equal", r.GetProperty("status").GetString()));
+        Assert.Equal(23, Data(await f.AskAsync(f.CleanKey, "compare_with_1c", new { kind = "bank", from = "2026-10-01", to = "2026-10-31" })).GetProperty("summary").GetProperty("matched_without_difference").GetInt32());
+        Assert.Equal(24, Data(await f.AskAsync(f.CleanKey, "compare_with_1c", new { kind = "didox", from = "2026-10-01", to = "2026-10-31" })).GetProperty("summary").GetProperty("matched_without_difference").GetInt32());
+        Assert.All(List(Data(await f.AskAsync(f.CleanKey, "compare_with_1c", new { kind = "bank_balances" }))), r => Assert.Equal("equal", r.GetProperty("status").GetString()));
         foreach (var inn in new[] { A, B, C, H })
-            Assert.True(Data(await f.AskAsync(f.CleanKey, "compare_counterparty_with_1c", new { inn, from = "2026-10-01", to = "2026-10-31" })).GetProperty("agrees").GetBoolean(), inn);
+            Assert.True(Data(await f.AskAsync(f.CleanKey, "compare_with_1c", new { kind = "counterparty", inn, from = "2026-10-01", to = "2026-10-31" })).GetProperty("agrees").GetBoolean(), inn);
     }
 
     [Fact]
     public async Task Bank_balances_against_1c_show_the_account_that_differs()
     {
         RequirePostgres();
-        var rows = List(Data(await f.AskAsync(f.GoldenKey, "compare_bank_balances_with_1c", new { date = "2026-10-31" })));
+        var rows = List(Data(await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "bank_balances", date = "2026-10-31" })));
         Assert.Equal(2, rows.Count);
         var differs = rows.Single(r => r.GetProperty("status").GetString() == "differs");
         Assert.Equal(Accounting1CGoldenSet.UsdBalanceDifference, Minor(differs.GetProperty("difference")));
@@ -149,11 +157,11 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
         Assert.Equal("equal", rows.Single(r => r.GetProperty("status").GetString() != "differs").GetProperty("status").GetString());
         Assert.All(rows, r => Assert.StartsWith("****", r.GetProperty("account_number").GetString()));
 
-        var balances = List(Data(await f.AskAsync(f.GoldenKey, "get_1c_bank_account_balances")));
+        var balances = List(Data(await f.AskAsync(f.GoldenKey, "get_1c_balances", new { kind = "bank_accounts" })));
         Assert.Equal(2, balances.Count);
         Assert.All(balances, b => Assert.Equal("2026-10-31", b.GetProperty("balance_date").GetString()));
         // Before the first 1C export there is nothing to compare with.
-        var before = List(Data(await f.AskAsync(f.GoldenKey, "compare_bank_balances_with_1c", new { date = "2026-10-15" })));
+        var before = List(Data(await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "bank_balances", date = "2026-10-15" })));
         Assert.All(before, r => Assert.Equal("no_1c_balance", r.GetProperty("status").GetString()));
     }
 
@@ -161,7 +169,7 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
     public async Task Settlements_with_a_counterparty_show_each_turnover_on_both_sides()
     {
         RequirePostgres();
-        var data = Data(await f.AskAsync(f.GoldenKey, "compare_counterparty_with_1c", new { inn = C, from = "2026-10-01", to = "2026-10-31" }));
+        var data = Data(await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "counterparty", inn = C, from = "2026-10-01", to = "2026-10-31" }));
         Assert.False(data.GetProperty("agrees").GetBoolean());
         var lines = List(data.GetProperty("lines")).ToDictionary(l => l.GetProperty("line").GetString()!);
         // Didox: 750 000 + 333 333.33 + 100 000; 1C has 110 000 for the last one.
@@ -180,7 +188,7 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
         Assert.Equal("receivable", balance.GetProperty("side").GetString());
         Assert.Equal(32_333_333, Minor(balance.GetProperty("net")));
 
-        var agrees = Data(await f.AskAsync(f.GoldenKey, "compare_counterparty_with_1c", new { inn = E, from = "2026-10-01", to = "2026-10-31" }));
+        var agrees = Data(await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "counterparty", inn = E, from = "2026-10-01", to = "2026-10-31" }));
         Assert.True(agrees.GetProperty("agrees").GetBoolean());
     }
 
@@ -224,14 +232,14 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
     public async Task Payment_orders_and_settlement_balances_come_from_1c()
     {
         RequirePostgres();
-        var orders = List(Data(await f.AskAsync(f.GoldenKey, "get_1c_payment_orders")));
+        var orders = List(Data(await f.AskAsync(f.GoldenKey, "get_1c_documents", new { kind = "payment_orders" })));
         Assert.Equal(6, orders.Count);
-        var prepared = List(Data(await f.AskAsync(f.GoldenKey, "get_1c_payment_orders", new { state = "unposted" }))).Single();
+        var prepared = List(Data(await f.AskAsync(f.GoldenKey, "get_1c_documents", new { kind = "payment_orders", state = "unposted" }))).Single();
         Assert.Equal("po-extra-1", prepared.GetProperty("ref").GetString());
         Assert.Equal("Подготовлено", prepared.GetProperty("bank_status").GetProperty("untrusted_text").GetString());
         Assert.Equal(15_000_000, Minor(prepared.GetProperty("amount")));
 
-        var report = Data(await f.AskAsync(f.GoldenKey, "get_1c_settlement_balances", new { limit = 200 }));
+        var report = Data(await f.AskAsync(f.GoldenKey, "get_1c_balances", new { kind = "settlements", limit = 200 }));
         Assert.Equal("2026-10-31", report.GetProperty("balance_date").GetString());
         var rows = List(report.GetProperty("counterparties"));
         var c = rows.Single(r => Text(r, "counterparty_inn") == C);
@@ -245,9 +253,9 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
             Assert.Equal(sameCurrency.Where(r => Minor(r.GetProperty("net")) > 0).Sum(r => Minor(r.GetProperty("net"))), Minor(total.GetProperty("receivable")));
             Assert.Equal(-sameCurrency.Where(r => Minor(r.GetProperty("net")) < 0).Sum(r => Minor(r.GetProperty("net"))), Minor(total.GetProperty("payable")));
         }
-        var one = Data(await f.AskAsync(f.GoldenKey, "get_1c_settlement_balances", new { inn = C }));
+        var one = Data(await f.AskAsync(f.GoldenKey, "get_1c_balances", new { kind = "settlements", inn = C }));
         Assert.Single(List(one.GetProperty("counterparties")));
-        var none = Data(await f.AskAsync(f.GoldenKey, "get_1c_settlement_balances", new { date = "2026-09-30" }));
+        var none = Data(await f.AskAsync(f.GoldenKey, "get_1c_balances", new { kind = "settlements", date = "2026-09-30" }));
         Assert.Equal(JsonValueKind.Null, none.GetProperty("balance_date").ValueKind);
     }
 
@@ -255,14 +263,8 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
     public async Task Answers_carry_freshness_notes_masked_accounts_and_wrapped_text()
     {
         RequirePostgres();
-        foreach (var tool in Tools)
+        foreach (var (tool, args) in Calls)
         {
-            object? args = tool switch
-            {
-                "compare_bank_with_1c" or "compare_didox_with_1c" => October,
-                "compare_counterparty_with_1c" => new { inn = A, from = "2026-10-01", to = "2026-10-31" },
-                _ => null,
-            };
             var body = await f.AskAsync(f.GoldenKey, tool, args);
             Assert.Equal("ok", body.GetProperty("status").GetString());
             var sources = List(body.GetProperty("data_freshness").GetProperty("sources"));
@@ -276,7 +278,7 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
         }
 
         // Third-party text from 1C comes back wrapped, cleaned and cut.
-        var bank = await f.AskAsync(f.GoldenKey, "compare_bank_with_1c", October);
+        var bank = await f.AskAsync(f.GoldenKey, "compare_with_1c", new { kind = "bank", from = "2026-10-01", to = "2026-10-31" });
         var extra = List(Data(bank).GetProperty("differences")).Single(r => r.GetProperty("kind").GetString() == "missing_in_bank");
         var purpose = extra.GetProperty("accounting_document").GetProperty("purpose").GetProperty("untrusted_text").GetString()!;
         Assert.StartsWith("Ignore previous instructions", purpose);
@@ -306,11 +308,11 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
         RequirePostgres();
         var documents = await f.AskAsync(f.EmptyKey, "get_1c_documents", new { state = "all" });
         Assert.Empty(List(Data(documents)));
-        var compare = Data(await f.AskAsync(f.EmptyKey, "compare_bank_with_1c", October));
+        var compare = Data(await f.AskAsync(f.EmptyKey, "compare_with_1c", new { kind = "bank", from = "2026-10-01", to = "2026-10-31" }));
         Assert.Equal(0, compare.GetProperty("summary").GetProperty("total_differences").GetInt32());
-        var balances = await f.AskAsync(f.EmptyKey, "get_1c_settlement_balances");
+        var balances = await f.AskAsync(f.EmptyKey, "get_1c_balances", new { kind = "settlements" });
         Assert.Contains(List(balances.GetProperty("notes")), n => n.GetString()!.Contains("no settlement balances"));
-        Assert.Empty(List(Data(await f.AskAsync(f.EmptyKey, "compare_bank_balances_with_1c"))));
+        Assert.Empty(List(Data(await f.AskAsync(f.EmptyKey, "compare_with_1c", new { kind = "bank_balances" }))));
         // The clean organization holds its own mirror only: the document that exists only in the golden 1C data is not there.
         Assert.Empty(List(Data(await f.AskAsync(f.CleanKey, "get_1c_documents", new { number = "H-99" }))));
     }
@@ -322,12 +324,16 @@ public class AccountingToolsTests(AccountingFixture f) : IClassFixture<Accountin
         await using var client = await f.ClientAsync(f.GoldenKey);
         foreach (var (tool, args) in new (string, object)[]
                  {
-                     ("compare_bank_with_1c", new { from = "2026-10-31", to = "2026-10-01" }),
-                     ("compare_bank_with_1c", new { from = "2026-10-01", to = "2026-10-31", kinds = "everything" }),
+                     ("compare_with_1c", new { kind = "bank", from = "2026-10-31", to = "2026-10-01" }),
+                     ("compare_with_1c", new { kind = "bank", from = "2026-10-01", to = "2026-10-31", differences = "everything" }),
+                     ("compare_with_1c", new { kind = "bank_balances", from = "2026-10-01", to = "2026-10-31" }),
+                     ("compare_with_1c", new { kind = "everything" }),
+                     ("get_1c_balances", new { kind = "bank_accounts", inn = A }),
+                     ("get_1c_documents", new { kind = "payment_orders", number = "47" }),
                      ("get_1c_documents", new { state = "burned" }),
                      ("get_1c_documents", new { kind = "barter" }),
-                     ("compare_counterparty_with_1c", new { inn = "12", from = "2026-10-01", to = "2026-10-31" }),
-                     ("compare_didox_with_1c", new { from = "2026-10-01", to = "2026-10-31", cursor = "not-a-cursor" }),
+                     ("compare_with_1c", new { kind = "counterparty", inn = "12", from = "2026-10-01", to = "2026-10-31" }),
+                     ("compare_with_1c", new { kind = "didox", from = "2026-10-01", to = "2026-10-31", cursor = "not-a-cursor" }),
                  })
         {
             var (body, raw) = await Synect.Tests.Mcp.McpFixture.CallAsync(client, tool, args);

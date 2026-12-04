@@ -107,7 +107,7 @@ public class ToolSnapshotTests(McpFixture f) : IClassFixture<McpFixture>
     /// </summary>
     private static readonly HashSet<string> TiesOrderedByGeneratedId =
     [
-        "compare_bank_with_1c", "payment_issues:unmatched",
+        "compare_with_1c:bank", "payment_issues:unmatched",
         // Rows of different accounts on the same day: ordered by the account id.
         "check_balance_integrity", "bank_balances:history", "counterparty:payments", "bank_operations:day",
     ];

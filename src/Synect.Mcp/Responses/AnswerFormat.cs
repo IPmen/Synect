@@ -149,16 +149,15 @@ public static class AnswerFormats
 
         // 1C.
         ["get_1c_documents"] = Docs(),
-        ["get_1c_payment_orders"] = Docs(),
-        ["get_1c_settlement_balances"] = Table(),
-        ["get_1c_bank_account_balances"] = Kpi(),
-        ["compare_bank_with_1c"] = Issues(),
-        ["compare_didox_with_1c"] = Issues(),
-        ["compare_bank_balances_with_1c"] = Compare(AnswerBasis.PossibleDiscrepancy),
-        ["compare_counterparty_with_1c"] = Issues(),
-        ["get_1c_stock"] = Table(),
-        ["get_1c_stock_summary"] = Kpi(),
-        ["get_1c_prices"] = Table(),
+        ["get_1c_balances:settlements"] = Table(),
+        ["get_1c_balances:bank_accounts"] = Kpi(),
+        ["compare_with_1c:bank"] = Issues(),
+        ["compare_with_1c:didox"] = Issues(),
+        ["compare_with_1c:bank_balances"] = Compare(AnswerBasis.PossibleDiscrepancy),
+        ["compare_with_1c:counterparty"] = Issues(),
+        ["get_1c_goods:stock"] = Table(),
+        ["get_1c_goods:summary"] = Kpi(),
+        ["get_1c_goods:prices"] = Table(),
     };
 
     /// <summary>

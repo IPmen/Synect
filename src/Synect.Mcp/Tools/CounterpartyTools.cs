@@ -43,7 +43,7 @@ public sealed class CounterpartyTools(ToolRunner runner, Presenter p, Counterpar
                  "balance_estimate - ESTIMATE without 1C of what it owes us and we owe it up to as_of, from documents minus the payments MATCHED to them (possible " +
                  "matches), with unmatched payment totals and the number of unpaid and partially paid documents; without inn: every counterparty with documents. " +
                  "payments and summary need inn, from and to (summary also date_basis); balance_estimate takes inn (optional) and as_of. " +
-                 "For the accounting debt by 1C use get_1c_settlement_balances. " +
+                 "For the accounting debt by 1C use get_1c_balances (kind = settlements). " +
                  "Examples: «Сколько мы заплатили ООО Альфа в октябре?» (payments); «Сверка с контрагентом за год», «Какой долг перед поставщиком 302000002?» (summary); " +
                  "«Сколько нам должна Альфа по документам и оплатам?», «Какой примерный долг перед поставщиками?» (balance_estimate)." + InnHint + Common)]
     public Task<CallToolResult> GetCounterparty(

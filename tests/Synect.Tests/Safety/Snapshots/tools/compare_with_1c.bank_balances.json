@@ -1,5 +1,5 @@
 {
-  "tool": "compare_bank_balances_with_1c",
+  "tool": "compare_with_1c",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -9,7 +9,9 @@
     "tin": null
   },
   "period": null,
-  "request": {},
+  "request": {
+    "kind": "bank_balances"
+  },
   "data": [
     {
       "account_number": "****0001",

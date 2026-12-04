@@ -332,14 +332,14 @@ public static class Accounting1CGoldenSet
     /// <summary>Right answers for October 2026: tool, kind of difference and the key of the row (1C ref, Didox id or bank amount/INN).</summary>
     public static IReadOnlyList<Accounting1CGoldenCase> Expected { get; } =
     [
-        new("p4 payment not entered in 1C", "compare_bank_with_1c", "MissingIn1C", "33333333|" + ReconciliationGoldenSet.C),
-        new("payment only in 1C", "compare_bank_with_1c", "MissingInSource", "bd-extra-1"),
-        new("p2 payment with another amount in 1C", "compare_bank_with_1c", "AmountDiffers", "50000000|" + ReconciliationGoldenSet.A),
-        new("p17 payment not posted in 1C", "compare_bank_with_1c", "NotPostedIn1C", "55500000|" + ReconciliationGoldenSet.H),
-        new("F-3 document not entered in 1C", "compare_didox_with_1c", "MissingIn1C", "d7c"),
-        new("document only in 1C", "compare_didox_with_1c", "MissingInSource", "doc-extra-1"),
-        new("47 document with another amount in 1C", "compare_didox_with_1c", "AmountDiffers", "d9"),
-        new("H-20 document not posted in 1C", "compare_didox_with_1c", "NotPostedIn1C", "d16h"),
+        new("p4 payment not entered in 1C", "compare_with_1c:bank", "MissingIn1C", "33333333|" + ReconciliationGoldenSet.C),
+        new("payment only in 1C", "compare_with_1c:bank", "MissingInSource", "bd-extra-1"),
+        new("p2 payment with another amount in 1C", "compare_with_1c:bank", "AmountDiffers", "50000000|" + ReconciliationGoldenSet.A),
+        new("p17 payment not posted in 1C", "compare_with_1c:bank", "NotPostedIn1C", "55500000|" + ReconciliationGoldenSet.H),
+        new("F-3 document not entered in 1C", "compare_with_1c:didox", "MissingIn1C", "d7c"),
+        new("document only in 1C", "compare_with_1c:didox", "MissingInSource", "doc-extra-1"),
+        new("47 document with another amount in 1C", "compare_with_1c:didox", "AmountDiffers", "d9"),
+        new("H-20 document not posted in 1C", "compare_with_1c:didox", "NotPostedIn1C", "d16h"),
     ];
 
     /// <summary>Pairs without a difference in October: 23 bank operations minus 3, and 24 comparable Didox documents minus 3.</summary>
