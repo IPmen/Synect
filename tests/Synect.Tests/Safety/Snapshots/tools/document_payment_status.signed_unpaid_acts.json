@@ -1,5 +1,5 @@
 {
-  "tool": "get_unpaid_documents",
+  "tool": "document_payment_status",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -14,140 +14,26 @@
     "days": 31
   },
   "request": {
+    "kind": "signed_unpaid_acts",
     "from": "2026-10-01",
     "to": "2026-10-31",
     "limit": 50
   },
   "summary": {
-    "rows": 3,
+    "rows": 0,
     "complete": true,
-    "totals_by_currency": [
-      {
-        "currency": "UZS",
-        "rows": 3,
-        "amount": {
-          "amount_minor": 241000,
-          "amount": "2410.00",
-          "currency": "UZS"
-        },
-        "remaining": {
-          "amount_minor": 241000,
-          "amount": "2410.00",
-          "currency": "UZS"
-        }
-      }
-    ],
+    "totals_by_currency": [],
     "by_group": null
   },
-  "data": [
-    {
-      "id": "<guid-2>",
-      "number": "B-17",
-      "doc_type": "005",
-      "status": "2",
-      "document_direction": "incoming",
-      "expected_payment_direction": "outgoing",
-      "document_date": "2026-10-02",
-      "inn": "302000002",
-      "counterparty_name": {
-        "untrusted_text": "Beta LLC"
-      },
-      "contract_number": null,
-      "amount": {
-        "amount_minor": 30000,
-        "amount": "300.00",
-        "currency": "UZS"
-      },
-      "paid": {
-        "amount_minor": 0,
-        "amount": "0.00",
-        "currency": "UZS"
-      },
-      "remaining": {
-        "amount_minor": 30000,
-        "amount": "300.00",
-        "currency": "UZS"
-      },
-      "last_payment_date": null,
-      "payment_state": "unpaid",
-      "matches": [],
-      "nearest_candidate": null
-    },
-    {
-      "id": "<guid-3>",
-      "number": "INV-002",
-      "doc_type": "002",
-      "status": "3",
-      "document_direction": "outgoing",
-      "expected_payment_direction": "incoming",
-      "document_date": "2026-10-03",
-      "inn": "301000001",
-      "counterparty_name": {
-        "untrusted_text": "Alpha LLC"
-      },
-      "contract_number": "C-1",
-      "amount": {
-        "amount_minor": 200000,
-        "amount": "2000.00",
-        "currency": "UZS"
-      },
-      "paid": {
-        "amount_minor": 0,
-        "amount": "0.00",
-        "currency": "UZS"
-      },
-      "remaining": {
-        "amount_minor": 200000,
-        "amount": "2000.00",
-        "currency": "UZS"
-      },
-      "last_payment_date": null,
-      "payment_state": "unpaid",
-      "matches": [],
-      "nearest_candidate": null
-    },
-    {
-      "id": "<guid-4>",
-      "number": "INV-004",
-      "doc_type": "002",
-      "status": "3",
-      "document_direction": "outgoing",
-      "expected_payment_direction": "incoming",
-      "document_date": "2026-10-31",
-      "inn": "301000001",
-      "counterparty_name": {
-        "untrusted_text": "Alpha LLC"
-      },
-      "contract_number": null,
-      "amount": {
-        "amount_minor": 11000,
-        "amount": "110.00",
-        "currency": "UZS"
-      },
-      "paid": {
-        "amount_minor": 0,
-        "amount": "0.00",
-        "currency": "UZS"
-      },
-      "remaining": {
-        "amount_minor": 11000,
-        "amount": "110.00",
-        "currency": "UZS"
-      },
-      "last_payment_date": null,
-      "payment_state": "unpaid",
-      "matches": [],
-      "nearest_candidate": null
-    }
-  ],
-  "returned_rows": 3,
+  "data": [],
+  "returned_rows": 0,
   "truncated": false,
   "next_cursor": null,
   "data_freshness": {
     "generated_at": "2026-11-07T10:00:00+00:00",
     "sources": [
       {
-        "connection_id": "<guid-5>",
+        "connection_id": "<guid-2>",
         "connection_name": {
           "untrusted_text": "Didox (fake) <suffix>"
         },
@@ -163,7 +49,7 @@
         "data_groups": null
       },
       {
-        "connection_id": "<guid-6>",
+        "connection_id": "<guid-3>",
         "connection_name": {
           "untrusted_text": "Kapital Bank (fake) <suffix>"
         },

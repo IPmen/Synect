@@ -16,7 +16,7 @@ namespace Synect.Tests.Safety;
 /// <summary>
 /// Snapshots of the answers of EVERY MCP tool and every kind of a merged tool (McpToolTests.Cases) on the deterministic seed data
 /// (McpFixture: tenant A of AnalyticsFixture), called with McpToolTests.ValidArgs through the real Streamable HTTP host with a
-/// read-only key. The four writing tools (request_data_refresh, confirm_match, reject_match, update_attention_item) answer
+/// read-only key. The writing tools (request_data_refresh, decide_match, update_attention_item) answer
 /// with the scope refusal and change nothing. Purpose: a safety net before the retail module and the module registry are
 /// added (docs/retail-module-design-2026-11-28.md): any change of an existing answer shows up as a snapshot diff.
 ///
@@ -107,7 +107,7 @@ public class ToolSnapshotTests(McpFixture f) : IClassFixture<McpFixture>
     /// </summary>
     private static readonly HashSet<string> TiesOrderedByGeneratedId =
     [
-        "compare_bank_with_1c", "get_unmatched_payments",
+        "compare_bank_with_1c", "payment_issues:unmatched",
         // Rows of different accounts on the same day: ordered by the account id.
         "check_balance_integrity", "get_balance_history", "get_counterparty_payments", "get_transactions_for_day",
     ];
@@ -131,6 +131,9 @@ public class ToolSnapshotTests(McpFixture f) : IClassFixture<McpFixture>
     public static string Normalize(JsonElement body)
     {
         var tool = body.TryGetProperty("tool", out var t) ? t.GetString() ?? "" : "";
+        // A kind of a merged tool is named "tool:kind".
+        if (body.TryGetProperty("request", out var req) && req.ValueKind == JsonValueKind.Object && req.TryGetProperty("kind", out var kind))
+            tool = $"{tool}:{kind.GetString()}";
         var node = JsonNode.Parse(FakeConnectionSuffix.Replace(body.GetRawText(), "(fake) <suffix>"))!;
         MaskCursors(node);
         if (TiesOrderedByGeneratedId.Contains(tool)) SortObjectArrays(node);

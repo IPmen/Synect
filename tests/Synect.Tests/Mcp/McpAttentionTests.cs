@@ -185,7 +185,7 @@ public class McpAttentionTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.True(block.TryGetProperty("new_critical", out _));
         Assert.Contains($"There are {count} new items that need attention; call get_attention_items", Notes(first));
 
-        var (second, _) = await McpFixture.CallAsync(client, "get_unpaid_documents", new { from = "2026-10-01", to = "2026-10-31" });
+        var (second, _) = await McpFixture.CallAsync(client, "document_payment_status", new { kind = "unpaid", from = "2026-10-01", to = "2026-10-31" });
         Assert.Equal(count, second.GetProperty("attention").GetProperty("new_items").GetInt32());
         Assert.False(Reminded(second));
         var (summary, _) = await McpFixture.CallAsync(client, "get_attention_summary");

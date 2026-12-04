@@ -19,9 +19,9 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
 
     public static readonly string[] ReconciliationTools =
     [
-        "get_paid_documents", "get_unpaid_documents", "get_partially_paid_documents", "get_unmatched_payments", "get_signed_unpaid_acts",
-        "get_multi_document_payments", "get_amount_differences", "get_payments_without_reference", "get_payment_delay_stats",
-        "get_account_mismatches", "get_possible_duplicate_payments", "get_counterparty_balance_estimate",
+        "document_payment_status.paid", "document_payment_status.unpaid", "document_payment_status.partial", "document_payment_status.signed_unpaid_acts",
+        "payment_issues.unmatched", "payment_issues.without_reference", "payment_issues.duplicates", "payment_issues.account_mismatches",
+        "matches.multi_document", "matches.amount_differences", "get_payment_delay_stats", "get_counterparty_balance_estimate",
     ];
 
     private void RequirePostgres() => Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
@@ -35,14 +35,16 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyG);
-        foreach (var tool in ReconciliationTools)
+        foreach (var item in ReconciliationTools)
         {
-            var args = tool == "get_counterparty_balance_estimate" ? (object)new { as_of = "2026-10-31" } : October;
+            var tool = item.Split('.')[0];
+            object args = tool == "get_counterparty_balance_estimate" ? new { as_of = "2026-10-31" }
+                : item.Contains('.') ? new { kind = item.Split('.')[1], from = "2026-10-01", to = "2026-10-31" } : October;
             var (body, raw) = await McpFixture.CallAsync(client, tool, args);
-            Assert.True(raw.IsError != true, $"{tool}: {body}");
+            Assert.True(raw.IsError != true, $"{item}: {body}");
             Assert.Equal(2, body.GetProperty("data_freshness").GetProperty("sources").GetArrayLength());
             Assert.Contains(Notes(body), n => n.Contains("possible matches with a confidence score") && n.Contains("the accountant makes the decision"));
-            Assert.True(body.GetProperty("returned_rows").GetInt32() > 0, $"{tool} returned no rows on the golden set: {body}");
+            Assert.True(body.GetProperty("returned_rows").GetInt32() > 0, $"{item} returned no rows on the golden set: {body}");
         }
         Assert.Equal(0, f.AdapterCalls.Calls);
     }
@@ -53,7 +55,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyG);
 
-        var (paid, _) = await McpFixture.CallAsync(client, "get_paid_documents", October);
+        var (paid, _) = await McpFixture.CallAsync(client, "document_payment_status", new { kind = "paid", from = "2026-10-01", to = "2026-10-31" });
         var d1 = Rows(paid).Single(d => d.GetProperty("number").GetString() == "СФ-101");
         Assert.Equal("outgoing", d1.GetProperty("document_direction").GetString());
         Assert.Equal("incoming", d1.GetProperty("expected_payment_direction").GetString());
@@ -65,11 +67,11 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.Equal(100, match.GetProperty("confidence").GetInt32());
         Assert.Contains(match.GetProperty("reasons").EnumerateArray(), r => r.GetProperty("code").GetString() == "DocumentNumberInPurpose");
 
-        var (partial, _) = await McpFixture.CallAsync(client, "get_partially_paid_documents", October);
+        var (partial, _) = await McpFixture.CallAsync(client, "document_payment_status", new { kind = "partial", from = "2026-10-01", to = "2026-10-31" });
         var d6 = Rows(partial).Single(d => d.GetProperty("number").GetString() == "СФ-103");
         Assert.Equal(1_000_000_00, d6.GetProperty("remaining").GetProperty("amount_minor").GetInt64());
 
-        var (unpaid, _) = await McpFixture.CallAsync(client, "get_unpaid_documents", new { from = "2026-10-01", to = "2026-10-31", inn = H });
+        var (unpaid, _) = await McpFixture.CallAsync(client, "document_payment_status", new { kind = "unpaid", from = "2026-10-01", to = "2026-10-31", inn = H });
         var ambiguous = Rows(unpaid).Where(d => d.GetProperty("number").GetString() is "H-1" or "H-2").ToList();
         Assert.Equal(2, ambiguous.Count);
         Assert.Contains(ambiguous, d => d.GetProperty("nearest_candidate").ValueKind == JsonValueKind.Object);
@@ -81,7 +83,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyG);
-        var (body, _) = await McpFixture.CallAsync(client, "get_unmatched_payments", October);
+        var (body, _) = await McpFixture.CallAsync(client, "payment_issues", new { kind = "unmatched", from = "2026-10-01", to = "2026-10-31" });
         var rows = Rows(body);
         var noInn = rows.Single(r => r.GetProperty("without_inn").GetBoolean());
         Assert.Equal("without_inn", noInn.GetProperty("excluded_reason").GetString());
@@ -91,7 +93,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.All(rows, r => Assert.True(r.GetProperty("purpose").TryGetProperty("untrusted_text", out _)));
 
         // G5: expense payments without a counterparty document.
-        var (outgoing, _) = await McpFixture.CallAsync(client, "get_unmatched_payments", new { from = "2026-10-01", to = "2026-10-31", direction = "outgoing", without_inn = "exclude" });
+        var (outgoing, _) = await McpFixture.CallAsync(client, "payment_issues", new { kind = "unmatched", from = "2026-10-01", to = "2026-10-31", direction = "outgoing", without_inn = "exclude" });
         var refund = Assert.Single(Rows(outgoing));
         Assert.Equal(G, refund.GetProperty("inn").GetString());
         Assert.False(refund.GetProperty("counterparty_has_documents").GetBoolean()); // G has no incoming documents
@@ -103,20 +105,20 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyG);
 
-        var (multi, _) = await McpFixture.CallAsync(client, "get_multi_document_payments", October);
+        var (multi, _) = await McpFixture.CallAsync(client, "matches", new { kind = "multi_document", from = "2026-10-01", to = "2026-10-31" });
         Assert.Equal(["many_to_one", "one_to_many", "one_to_many"], Rows(multi).Select(m => m.GetProperty("type").GetString()).Order());
 
-        var (diff, _) = await McpFixture.CallAsync(client, "get_amount_differences", October);
+        var (diff, _) = await McpFixture.CallAsync(client, "matches", new { kind = "amount_differences", from = "2026-10-01", to = "2026-10-31" });
         var differences = Rows(diff).Select(m => m.GetProperty("difference").GetProperty("amount_minor").GetInt64()).Order().ToList();
         Assert.Equal([-1_000_000_00L, 20_000_00L], differences); // partial СФ-103 and overpaid 47
 
-        var (mismatch, _) = await McpFixture.CallAsync(client, "get_account_mismatches", October);
+        var (mismatch, _) = await McpFixture.CallAsync(client, "payment_issues", new { kind = "account_mismatches", from = "2026-10-01", to = "2026-10-31" });
         var m = Assert.Single(Rows(mismatch));
         Assert.Equal(D, m.GetProperty("inn").GetString());
         Assert.Equal("****0099", m.GetProperty("payment_account").GetString());
         Assert.Equal("****0001", m.GetProperty("seller_account").GetString());
 
-        var (dups, _) = await McpFixture.CallAsync(client, "get_possible_duplicate_payments", October);
+        var (dups, _) = await McpFixture.CallAsync(client, "payment_issues", new { kind = "duplicates", from = "2026-10-01", to = "2026-10-31" });
         var dup = Assert.Single(Rows(dups));
         Assert.Equal(90, dup.GetProperty("confidence").GetInt32());
         Assert.False(dup.GetProperty("payment_matched").GetBoolean());
@@ -146,7 +148,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         var meanOfMeans = rows.Average(r => r.GetProperty("average_days").GetDecimal());
         Assert.InRange(overall.GetProperty("average_of_counterparties").GetDecimal(), meanOfMeans - 0.1m, meanOfMeans + 0.1m);
 
-        var (refs, _) = await McpFixture.CallAsync(client, "get_payments_without_reference", October);
+        var (refs, _) = await McpFixture.CallAsync(client, "payment_issues", new { kind = "without_reference", from = "2026-10-01", to = "2026-10-31" });
         Assert.Contains(Rows(refs), r => r.GetProperty("purpose").GetProperty("untrusted_text").GetString() == "Оплата за услуги");
     }
 
@@ -177,7 +179,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
 
         await using (var reader = await f.ClientAsync(f.KeyG))
         {
-            var (details, _) = await McpFixture.CallAsync(reader, "get_match_details", new { match_id = matchId.ToString() });
+            var (details, _) = await McpFixture.CallAsync(reader, "matches", new { kind = "details", match_id = matchId.ToString() });
             var match = details.GetProperty("data").GetProperty("match");
             Assert.Equal(E, match.GetProperty("inn").GetString());
             Assert.Single(match.GetProperty("payments").EnumerateArray());
@@ -185,7 +187,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
             Assert.StartsWith("r1-", details.GetProperty("data").GetProperty("rules_version").GetString());
 
             // Without the review scope: forbidden, nothing changes.
-            var (denied, raw) = await McpFixture.CallAsync(reader, "confirm_match", new { match_id = matchId.ToString() });
+            var (denied, raw) = await McpFixture.CallAsync(reader, "decide_match", new { decision = "confirm", match_id = matchId.ToString() });
             Assert.True(raw.IsError);
             Assert.Equal("forbidden", denied.GetProperty("error").GetProperty("code").GetString());
         }
@@ -193,22 +195,22 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
 
         await using (var reviewer = await f.ClientAsync(f.KeyGReview))
         {
-            var (ok, raw) = await McpFixture.CallAsync(reviewer, "confirm_match", new { match_id = matchId.ToString(), comment = "Checked against the contract" });
+            var (ok, raw) = await McpFixture.CallAsync(reviewer, "decide_match", new { decision = "confirm", match_id = matchId.ToString(), comment = "Checked against the contract" });
             Assert.True(raw.IsError != true, ok.GetRawText());
             Assert.Equal("confirmed", ok.GetProperty("data").GetProperty("status").GetString());
             Assert.Contains(Notes(ok), n => n.Contains("no source system"));
-            var (again, _) = await McpFixture.CallAsync(reviewer, "confirm_match", new { match_id = matchId.ToString() });
+            var (again, _) = await McpFixture.CallAsync(reviewer, "decide_match", new { decision = "confirm", match_id = matchId.ToString() });
             Assert.Equal("unchanged", again.GetProperty("data").GetProperty("result").GetString());
 
             // A decision is not final: the accountant can change it both ways.
-            var (rejected, rejectedRaw) = await McpFixture.CallAsync(reviewer, "reject_match", new { match_id = matchId.ToString(), comment = "Wrong invoice" });
+            var (rejected, rejectedRaw) = await McpFixture.CallAsync(reviewer, "decide_match", new { decision = "reject", match_id = matchId.ToString(), comment = "Wrong invoice" });
             Assert.True(rejectedRaw.IsError != true, rejected.GetRawText());
             Assert.Equal(("rejected", "confirmed"), (rejected.GetProperty("data").GetProperty("status").GetString(),
                 rejected.GetProperty("data").GetProperty("previous_status").GetString()));
             Assert.Contains(Notes(rejected), n => n.Contains("decision history"));
             Assert.Equal(MatchStatus.Rejected, await StatusAsync(matchId));
 
-            var (back, backRaw) = await McpFixture.CallAsync(reviewer, "confirm_match", new { match_id = matchId.ToString(), comment = "Checked against the contract" });
+            var (back, backRaw) = await McpFixture.CallAsync(reviewer, "decide_match", new { decision = "confirm", match_id = matchId.ToString(), comment = "Checked against the contract" });
             Assert.True(backRaw.IsError != true, back.GetRawText());
             Assert.Equal("rejected", back.GetProperty("data").GetProperty("previous_status").GetString());
         }
@@ -230,10 +232,12 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
 
         var audit = await f.QueryAdminAsync(
             $"SELECT tool, status, parameters::text, coalesce(details::text, '') FROM tool_audit_log WHERE tenant_id = '{f.TenantG}' " +
-            "AND tool IN ('confirm_match', 'reject_match') AND api_key_id IN " +
+            "AND tool = 'decide_match' AND api_key_id IN " +
             $"('{f.KeyG.Id}', '{f.KeyGReview.Id}') AND parameters->>'match_id' = '{matchId}' ORDER BY started_at",
             r => (Tool: r.GetString(0), Status: r.GetString(1), Parameters: r.GetString(2), Details: r.GetString(3)));
-        Assert.Equal(["confirm_match", "confirm_match", "confirm_match", "reject_match", "confirm_match"], audit.Select(a => a.Tool));
+        Assert.All(audit, a => Assert.Equal("decide_match", a.Tool));
+        Assert.Equal(["confirm", "confirm", "confirm", "reject", "confirm"],
+            audit.Select(a => JsonDocument.Parse(a.Parameters).RootElement.GetProperty("decision").GetString()));
         Assert.Equal(["Error", "Ok", "Ok", "Ok", "Ok"], audit.Select(a => a.Status));
         Assert.Contains("Checked against the contract", audit[1].Parameters);
         Assert.Contains(matchId.ToString(), audit[1].Parameters);
@@ -253,13 +257,13 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyA);
-        var (paid, _) = await McpFixture.CallAsync(client, "get_paid_documents", October);
+        var (paid, _) = await McpFixture.CallAsync(client, "document_payment_status", new { kind = "paid", from = "2026-10-01", to = "2026-10-31" });
         Assert.Empty(Rows(paid));
         var foreign = await f.Host.QueryAsync(f.TenantG, db => db.ReconciliationMatches.Select(m => m.Id).FirstAsync());
-        var (details, _) = await McpFixture.CallAsync(client, "get_match_details", new { match_id = foreign.ToString() });
+        var (details, _) = await McpFixture.CallAsync(client, "matches", new { kind = "details", match_id = foreign.ToString() });
         Assert.Equal(JsonValueKind.Null, details.GetProperty("data").ValueKind);
         await using var reviewer = await f.ClientAsync(f.KeyGReview);
-        var (denied, _) = await McpFixture.CallAsync(reviewer, "reject_match", new { match_id = Guid.NewGuid().ToString() });
+        var (denied, _) = await McpFixture.CallAsync(reviewer, "decide_match", new { decision = "reject", match_id = Guid.NewGuid().ToString() });
         Assert.Equal("invalid_argument", denied.GetProperty("error").GetProperty("code").GetString());
     }
 
@@ -270,7 +274,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         await using var client = await f.ClientAsync(f.KeyA);
         foreach (var (tool, args) in new (string, object)[]
                  {
-                     ("get_payments_without_documents", October),
+                     ("payment_issues", new { kind = "without_documents", from = "2026-10-01", to = "2026-10-31" }),
                      ("get_counterparty_summary", new { inn = Synect.Tests.Analytics.AnalyticsFixture.Alpha, from = "2026-09-01", to = "2026-10-31" }),
                  })
         {
@@ -278,7 +282,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
             Assert.Contains(Notes(body), n => n.Contains("not a matching of payments with documents") && n.Contains("а не сопоставление платежей с документами"));
         }
         var tools = await client.ListToolsAsync();
-        Assert.Contains("does NOT match payments with documents", tools.Single(t => t.Name == "get_payments_without_documents").Description);
+        Assert.Contains("does NOT match payments with documents", tools.Single(t => t.Name == "payment_issues").Description);
     }
 }
 

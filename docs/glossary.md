@@ -8,7 +8,7 @@
 | # | Русский | Узбекский (латиница) | Узбекский (кириллица) | Где в Synect |
 |---|---|---|---|---|
 | 1 | Счёт-фактура, ЭСФ (электронный счёт-фактура) | hisob-faktura, elektron hisob-faktura (EHF) | ҳисоб-фактура, электрон ҳисоб-фактура | документы Didox, сверка |
-| 2 | Акт (выполненных работ, оказанных услуг) | dalolatnoma (bajarilgan ishlar dalolatnomasi) | далолатнома | документы, `get_signed_unpaid_acts` |
+| 2 | Акт (выполненных работ, оказанных услуг) | dalolatnoma (bajarilgan ishlar dalolatnomasi) | далолатнома | документы, `document_payment_status` (kind = signed_unpaid_acts) |
 | 3 | Договор | shartnoma | шартнома | номер договора в назначении платежа |
 | 4 | Накладная (товарная) | yuk xati, tovar-transport yuk xati | юк хати | документы Didox |
 | 5 | Доверенность | ishonchnoma | ишончнома | документы Didox (не сверяются) |
@@ -39,11 +39,11 @@
 | 30 | Черновик | qoralama | қоралама | статус 0 |
 | 31 | НДС | QQS (qo'shilgan qiymat solig'i) | ҚҚС | `document_totals` (kind = vat) |
 | 32 | Сумма с НДС / без НДС | QQS bilan / QQSsiz summa | ҚҚС билан / ҚҚСсиз сумма | суммы документов |
-| 33 | Сверка (платежей с документами) | solishtirish, moslashtirish | солиштириш | `get_paid_documents` и др. |
+| 33 | Сверка (платежей с документами) | solishtirish, moslashtirish | солиштириш | `document_payment_status` (kind = paid) и др. |
 | 34 | Сопоставление (возможное) | moslik (ehtimoliy) | мослик (эҳтимолий) | `reasons`, `confidence` |
-| 35 | Неоплаченный документ | to'lanmagan hujjat | тўланмаган ҳужжат | `get_unpaid_documents` |
-| 36 | Частичная оплата | qisman to'lov | қисман тўлов | `get_partially_paid_documents` |
-| 37 | Двойная оплата | ikki marta to'lash | икки марта тўлаш | `get_possible_duplicate_payments` |
+| 35 | Неоплаченный документ | to'lanmagan hujjat | тўланмаган ҳужжат | `document_payment_status` (kind = unpaid) |
+| 36 | Частичная оплата | qisman to'lov | қисман тўлов | `document_payment_status` (kind = partial) |
+| 37 | Двойная оплата | ikki marta to'lash | икки марта тўлаш | `payment_issues` (kind = duplicates) |
 | 38 | Организация, предприятие | tashkilot, korxona | ташкилот, корхона | `organization` |
 | 39 | Бухгалтерская компания (аутсорсинг) | buxgalteriya kompaniyasi (autsorsing) | бухгалтерия компанияси | аккаунт |
 | 40 | Период, месяц, квартал | davr, oy, chorak | давр, ой, чорак | параметры `from`, `to` |

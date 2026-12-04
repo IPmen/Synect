@@ -107,7 +107,6 @@ public static class AnswerFormats
         ["get_counterparty_summary"] = Kpi(),
         ["compare_counterparty_periods"] = Compare(),
         ["get_counterparty_changes"] = Table(),
-        ["get_payments_without_documents"] = Issues(),
         ["get_counterparty_concentration"] = Chart(ChartKind.Bar),
 
         // Didox documents.
@@ -121,21 +120,21 @@ public static class AnswerFormats
         ["document_totals:counts"] = Kpi(),
 
         // Reconciliation of payments with documents.
-        ["get_paid_documents"] = Docs(AnswerBasis.PossibleMatch),
-        ["get_unpaid_documents"] = Docs(AnswerBasis.PossibleMatch),
-        ["get_partially_paid_documents"] = Docs(AnswerBasis.PossibleMatch),
-        ["get_signed_unpaid_acts"] = Docs(AnswerBasis.PossibleMatch),
-        ["get_unmatched_payments"] = Issues(),
-        ["get_multi_document_payments"] = Table(AnswerBasis.PossibleMatch),
-        ["get_amount_differences"] = Issues(),
-        ["get_payments_without_reference"] = Issues(),
+        ["document_payment_status:paid"] = Docs(AnswerBasis.PossibleMatch),
+        ["document_payment_status:unpaid"] = Docs(AnswerBasis.PossibleMatch),
+        ["document_payment_status:partial"] = Docs(AnswerBasis.PossibleMatch),
+        ["document_payment_status:signed_unpaid_acts"] = Docs(AnswerBasis.PossibleMatch),
+        ["payment_issues:unmatched"] = Issues(),
+        ["payment_issues:without_reference"] = Issues(),
+        ["payment_issues:without_documents"] = Issues(),
+        ["payment_issues:duplicates"] = Issues(),
+        ["payment_issues:account_mismatches"] = Issues(),
+        ["matches:multi_document"] = Table(AnswerBasis.PossibleMatch),
+        ["matches:amount_differences"] = Issues(),
+        ["matches:details"] = new(AnswerView.Details, AnswerBasis.PossibleMatch),
         ["get_payment_delay_stats"] = Kpi(AnswerBasis.Estimate),
-        ["get_account_mismatches"] = Issues(),
-        ["get_possible_duplicate_payments"] = Issues(),
         ["get_counterparty_balance_estimate"] = Kpi(AnswerBasis.Estimate),
-        ["get_match_details"] = new(AnswerView.Details, AnswerBasis.PossibleMatch),
-        ["confirm_match"] = Text(),
-        ["reject_match"] = Text(),
+        ["decide_match"] = Text(),
 
         // Attention.
         ["get_attention_items"] = Issues(),

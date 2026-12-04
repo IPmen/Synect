@@ -40,7 +40,6 @@ public static class ToolExamples
         ["get_counterparty_summary"] = "«Qurilish servis bilan hisob-kitob qanday?», «Қурилиш сервис билан ҳисоб-китоб қандай?»",
         ["compare_counterparty_periods"] = "«Bu chorakda mijozlar bo'yicha o'tgan chorak bilan solishtir», «Бу чоракни ўтган чорак билан солиштир»",
         ["get_counterparty_changes"] = "«Qaysi yangi kontragentlar paydo bo'ldi?», «Қайси контрагентлар йўқолди?»",
-        ["get_payments_without_documents"] = "«Hujjatsiz to'lovlar bormi?», «Ҳужжатсиз тўловлар борми?»",
         ["get_counterparty_concentration"] = "«Tushumning qancha qismi bitta mijozdan?», «Тушумнинг қанча қисми битта мижоздан?»",
         ["find_counterparties"] = "«Romashka MChJ INN qanday?», «Ромашка МЧЖ ИНН қандай?»",
         // Documents
@@ -49,21 +48,16 @@ public static class ToolExamples
             "«Rad etilgan hujjatlar bormi?», «Рад этилган ҳужжатлар борми?» (rejected); «Eng katta hisob-fakturalar qaysilar?» (largest)",
         ["document_totals"] = "«Oktabr uchun QQS qancha?», «Октябрь учун ҚҚС қанча?» (vat); «Oktabrda nechta hisob-faktura bor?», «Октябрда нечта ҳисоб-фактура бор?» (counts)",
         // Reconciliation
-        ["get_paid_documents"] = "«Qaysi hisob-fakturalar to'langan?», «Қайси ҳисоб-фактуралар тўланган?»",
-        ["get_unpaid_documents"] = "«To'lanmagan hisob-fakturalar», «Qaysi dalolatnomalar to'lanmagan?», «Тўланмаган ҳисоб-фактуралар»",
-        ["get_partially_paid_documents"] = "«Qisman to'langan hisob-fakturalar», «Қисман тўланган ҳисоб-фактуралар»",
-        ["get_unmatched_payments"] = "«Hujjat bilan bog'lanmagan tushumlar», «Қайси тушумлар ҳужжатга боғланмаган?»",
-        ["get_signed_unpaid_acts"] = "«Imzolangan, lekin to'lanmagan dalolatnomalar», «Имзоланган, лекин тўланмаган далолатномалар»",
-        ["get_multi_document_payments"] = "«Bir nechta hisob-faktura uchun bitta to'lov», «Бир нечта ҳисоб-фактура учун битта тўлов»",
-        ["get_amount_differences"] = "«Summasi hisob-fakturadan farq qiladigan to'lovlar», «Суммаси фарқ қиладиган тўловлар»",
-        ["get_payments_without_reference"] = "«To'lov maqsadida hujjat raqami yo'q to'lovlar», «Тўлов мақсадида ҳужжат рақами йўқ тўловлар»",
+        ["document_payment_status"] = "«Qaysi hisob-fakturalar to'langan?» (paid); «To'lanmagan hisob-fakturalar», «Тўланмаган ҳисоб-фактуралар» (unpaid); " +
+            "«Qisman to'langan hisob-fakturalar» (partial); «Imzolangan, lekin to'lanmagan dalolatnomalar» (signed_unpaid_acts)",
+        ["payment_issues"] = "«Hujjat bilan bog'lanmagan tushumlar», «Қайси тушумлар ҳужжатга боғланмаган?» (unmatched); " +
+            "«To'lov maqsadida hujjat raqami yo'q to'lovlar» (without_reference); «Hujjatsiz to'lovlar bormi?» (without_documents); " +
+            "«Икки марта тўланган тўловлар борми?» (duplicates); «Boshqa hisob raqamga qilingan to'lovlar» (account_mismatches)",
+        ["matches"] = "«Bir nechta hisob-faktura uchun bitta to'lov» (multi_document); «Суммаси фарқ қиладиган тўловлар» (amount_differences); " +
+            "«Bu moslik nima asosida?», «Бу мослик қайси сабабларга асосланган?» (details)",
         ["get_payment_delay_stats"] = "«Mijozlar o'rtacha necha kunda to'laydi?», «Мижозлар ўртача неча кунда тўлайди?»",
-        ["get_account_mismatches"] = "«Boshqa hisob raqamga qilingan to'lovlar», «Бошқа ҳисоб рақамга қилинган тўловлар»",
-        ["get_possible_duplicate_payments"] = "«Ikki marta to'langan bo'lishi mumkin bo'lgan to'lovlar», «Икки марта тўланган тўловлар борми?»",
         ["get_counterparty_balance_estimate"] = "«Debitorlik va kreditorlik qarzi qancha?», «Romashka MChJ bizga qancha qarz?», «Дебиторлик қарзи қанча?»",
-        ["get_match_details"] = "«Bu moslik nima asosida?», «Бу мослик қайси сабабларга асосланган?»",
-        ["confirm_match"] = "«Bu moslikni tasdiqla», «Бу мосликни тасдиқла»",
-        ["reject_match"] = "«Bu moslik noto'g'ri, rad et», «Бу мослик нотўғри, рад эт»",
+        ["decide_match"] = "«Bu moslikni tasdiqla», «Бу мосликни тасдиқла» (confirm); «Bu moslik noto'g'ri, rad et», «Бу мослик нотўғри, рад эт» (reject)",
         // 1C
         ["get_1c_documents"] = "«1C da qaysi hujjatlar o'tkazilmagan?», «1С да қайси ҳужжатлар ўтказилмаган?»",
         ["get_1c_payment_orders"] = "«1C dagi to'lov topshiriqnomalari», «1С даги тўлов топшириқномалари»",

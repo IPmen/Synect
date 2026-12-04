@@ -28,8 +28,7 @@ public static class ToolCallFilter
     public static readonly IReadOnlyDictionary<string, string> RequiredScopes = new Dictionary<string, string>
     {
         [SourceTools.RequestDataRefresh] = ApiKey.ScopeSyncRequest,
-        [ReviewTools.ConfirmMatch] = ApiKey.ScopeReview,
-        [ReviewTools.RejectMatch] = ApiKey.ScopeReview,
+        [ReviewTools.DecideMatch] = ApiKey.ScopeReview,
         [AttentionTools.UpdateItem] = ApiKey.ScopeReview,
     };
 

@@ -269,7 +269,7 @@ public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixtu
         await using var client = await f.ClientAsync();
 
         var period = new Dictionary<string, object> { ["from"] = "2026-10-01", ["to"] = "2026-11-06" };
-        foreach (var (tool, args) in new[] { ("get_data_freshness", new Dictionary<string, object>()), ("get_cash_flow", period), ("get_unpaid_documents", period) })
+        foreach (var (tool, args) in new[] { ("get_data_freshness", new Dictionary<string, object>()), ("get_cash_flow", period), ("payment_issues", new Dictionary<string, object>(period) { ["kind"] = "unmatched" }) })
         {
             var (shopBody, _) = await McpFixture.CallAsync(shopClient, tool, args);
             Assert.Contains(NoAccountingNote, Notes(shopBody));

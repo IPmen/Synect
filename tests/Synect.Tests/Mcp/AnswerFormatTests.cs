@@ -15,7 +15,12 @@ public class AnswerFormatTests
     {
         Assert.Equal(McpToolTests.AllTools.Order(), CoreTools());
         // A merged tool has a presentation for every kind and none for the tool alone.
-        foreach (var (tool, kinds) in new[] { ("search_documents", Synect.Mcp.Tools.DocumentTools.SearchKinds), ("document_totals", Synect.Mcp.Tools.DocumentTools.TotalsKinds) })
+        foreach (var (tool, kinds) in new[]
+                 {
+                     ("search_documents", Synect.Mcp.Tools.DocumentTools.SearchKinds), ("document_totals", Synect.Mcp.Tools.DocumentTools.TotalsKinds),
+                     ("document_payment_status", Synect.Mcp.Tools.ReconciliationTools.PaymentStatusKinds),
+                     ("payment_issues", Synect.Mcp.Tools.ReconciliationTools.PaymentIssueKinds), ("matches", Synect.Mcp.Tools.ReconciliationTools.MatchKinds),
+                 })
         {
             Assert.False(AnswerFormats.ByTool.ContainsKey(tool));
             Assert.Equal(kinds.Select(k => $"{tool}:{k}").Order(), AnswerFormats.ByTool.Keys.Where(k => k.StartsWith(tool + ":", StringComparison.Ordinal)).Order());
@@ -36,12 +41,12 @@ public class AnswerFormatTests
 
     [Theory]
     // Findings of rules are never presented as facts.
-    [InlineData("get_unmatched_payments", "possible_discrepancy")]
-    [InlineData("get_possible_duplicate_payments", "possible_discrepancy")]
+    [InlineData("payment_issues:unmatched", "possible_discrepancy")]
+    [InlineData("payment_issues:duplicates", "possible_discrepancy")]
     [InlineData("compare_bank_with_1c", "possible_discrepancy")]
     [InlineData("get_attention_items", "possible_discrepancy")]
-    [InlineData("get_paid_documents", "possible_match")]
-    [InlineData("get_match_details", "possible_match")]
+    [InlineData("document_payment_status:paid", "possible_match")]
+    [InlineData("matches:details", "possible_match")]
     // Debt by bank and Didox is an estimate; debt by 1C is the accounting figure.
     [InlineData("get_counterparty_balance_estimate", "estimate")]
     [InlineData("get_1c_settlement_balances", "fact")]
@@ -55,8 +60,8 @@ public class AnswerFormatTests
     [Fact]
     public void More_on_request_only_when_the_answer_has_more_rows_than_shown()
     {
-        Assert.False(Serialize(AnswerFormats.Block("get_unmatched_payments", 5, false)).GetProperty("more_on_request").GetBoolean());
-        Assert.True(Serialize(AnswerFormats.Block("get_unmatched_payments", 6, false)).GetProperty("more_on_request").GetBoolean());
+        Assert.False(Serialize(AnswerFormats.Block("payment_issues:unmatched", 5, false)).GetProperty("more_on_request").GetBoolean());
+        Assert.True(Serialize(AnswerFormats.Block("payment_issues:unmatched", 6, false)).GetProperty("more_on_request").GetBoolean());
         Assert.True(Serialize(AnswerFormats.Block("get_largest_transactions", 3, true)).GetProperty("more_on_request").GetBoolean());
         // A figure is shown whole.
         var kpi = Serialize(AnswerFormats.Block("get_account_balances", 40, false));
@@ -79,11 +84,11 @@ public class AnswerFormatTests
         var cash = Serialize(AnswerFormats.Block("get_cash_flow", 5, false)).GetProperty("how").GetString()!;
         Assert.Contains("came in, what went out and the net", cash);
         Assert.Contains("never with a line about looking up", cash);
-        var issues = Serialize(AnswerFormats.Block("get_unmatched_payments", 50, true)).GetProperty("how").GetString()!;
+        var issues = Serialize(AnswerFormats.Block("payment_issues:unmatched", 50, true)).GetProperty("how").GetString()!;
         Assert.Contains("'summary'", issues);
         Assert.Contains("Offer the rest in one line", issues);
         Assert.Contains("possible discrepancy", issues);
-        Assert.DoesNotContain("Offer the rest", Serialize(AnswerFormats.Block("get_unmatched_payments", 3, false)).GetProperty("how").GetString());
+        Assert.DoesNotContain("Offer the rest", Serialize(AnswerFormats.Block("payment_issues:unmatched", 3, false)).GetProperty("how").GetString());
     }
 
     [Fact]

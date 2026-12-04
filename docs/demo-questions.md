@@ -16,25 +16,25 @@
 | 9 | Сколько мы заплатили контрагенту с ИНН 300000005 в этом году? | `get_counterparty_payments` |
 | 10 | Кому мы больше всего платим? Покажи топ-5 поставщиков за год. | `get_top_counterparties` |
 | 11 | Сколько нам должен клиент с ИНН 300000021 по документам и оплатам? | `get_counterparty_summary` |
-| 12 | Каким контрагентам мы платили без документов в Didox? | `get_payments_without_documents` |
+| 12 | Каким контрагентам мы платили без документов в Didox? | `payment_issues` (kind = without_documents) |
 | 13 | Какие документы ждут нашей подписи? | `search_documents` (kind = awaiting_our_signature) |
 | 14 | Какой НДС по входящим и исходящим документам за октябрь, отдельно по подписанным и неподписанным? | `document_totals` (kind = vat) |
 | 15 | Обнови данные банка. | `request_data_refresh` (нужен scope `sync_request`; только ставит загрузку в очередь) |
-| 16 | Какие счета-фактуры за октябрь оплачены и когда? | `get_paid_documents` |
-| 17 | Какие наши счета клиенты ещё не оплатили? | `get_unpaid_documents` (`direction = outgoing`) |
-| 18 | Какие документы оплачены частично и сколько осталось? | `get_partially_paid_documents` |
-| 19 | Какие поступления не сопоставлены с документами? Есть ли платежи без ИНН? | `get_unmatched_payments` |
-| 20 | Какие расходы прошли без документа контрагента? | `get_unmatched_payments` (`direction = outgoing`) |
-| 21 | Какие подписанные акты ещё не оплачены? | `get_signed_unpaid_acts` |
-| 22 | Какие платежи закрывают сразу несколько счетов? | `get_multi_document_payments` |
-| 23 | Где сумма платежа не совпадает с суммой документа? Есть ли переплаты? | `get_amount_differences` |
-| 24 | Какие платежи без номера счёта и договора в назначении? | `get_payments_without_reference` |
+| 16 | Какие счета-фактуры за октябрь оплачены и когда? | `document_payment_status` (kind = paid) |
+| 17 | Какие наши счета клиенты ещё не оплатили? | `document_payment_status` (kind = unpaid, `direction = outgoing`) |
+| 18 | Какие документы оплачены частично и сколько осталось? | `document_payment_status` (kind = partial) |
+| 19 | Какие поступления не сопоставлены с документами? Есть ли платежи без ИНН? | `payment_issues` (kind = unmatched) |
+| 20 | Какие расходы прошли без документа контрагента? | `payment_issues` (kind = unmatched, `direction = outgoing`) |
+| 21 | Какие подписанные акты ещё не оплачены? | `document_payment_status` (kind = signed_unpaid_acts) |
+| 22 | Какие платежи закрывают сразу несколько счетов? | `matches` (kind = multi_document) |
+| 23 | Где сумма платежа не совпадает с суммой документа? Есть ли переплаты? | `matches` (kind = amount_differences) |
+| 24 | Какие платежи без номера счёта и договора в назначении? | `payment_issues` (kind = without_reference) |
 | 25 | За сколько дней в среднем клиент оплачивает ЭСФ? (Е11, Г10) | `get_payment_delay_stats` (`direction = outgoing`; по каждому контрагенту и в целом, от даты документа) |
-| 26 | Платили ли мы на счёт, которого нет в счёте-фактуре поставщика? | `get_account_mismatches` |
-| 27 | Не оплатили ли мы один счёт дважды? | `get_possible_duplicate_payments` |
+| 26 | Платили ли мы на счёт, которого нет в счёте-фактуре поставщика? | `payment_issues` (kind = account_mismatches) |
+| 27 | Не оплатили ли мы один счёт дважды? | `payment_issues` (kind = duplicates) |
 | 28 | Сколько примерно нам должен клиент с ИНН 300000021 по документам и оплатам? (Е3) | `get_counterparty_balance_estimate` |
-| 29 | Почему этот платёж сопоставлен с этим счётом? | `get_match_details` |
-| 30 | Подтверди это сопоставление. | `confirm_match` (нужен scope `review`; меняет только данные сверки Synect) |
+| 29 | Почему этот платёж сопоставлен с этим счётом? | `matches` (kind = details) |
+| 30 | Подтверди это сопоставление. | `decide_match` (decision = confirm; нужен scope `review`; меняет только данные сверки Synect) |
 | 31 | Есть что-то срочное? Что требует внимания? | `get_attention_summary`, затем `get_attention_items` (`severity = critical,high`) |
 | 32 | Покажи новые предупреждения по документам. | `get_attention_items` (`category = documents`) |
 | 33 | Отметь это как просмотренное. / Напомни через неделю. / Скрой: это второй счёт поставщика. | `update_attention_item` (`seen`, `snooze` с `days = 7`, `dismiss` с комментарием; нужен scope `review`) |
@@ -63,7 +63,7 @@
 - «Найди счёт-фактуру INV-002» — `search_documents`.
 - «Какие документы отклонили в октябре и почему?» — `search_documents` (kind = rejected).
 
-- «Qaysi hisob-fakturalar to'lanmagan?» / «Ҳисоб-фактуралар бўйича қарздорлик» — `get_unpaid_documents` /
+- «Qaysi hisob-fakturalar to'lanmagan?» / «Ҳисоб-фактуралар бўйича қарздорлик» — `document_payment_status` (kind = unpaid) /
   `get_counterparty_balance_estimate`; модель говорит, что это возможные сопоставления и оценка, а не бухгалтерский долг.
 
 - «Nimalarga e'tibor berish kerak?» / «Муҳим огоҳлантиришлар борми?» — `get_attention_summary` / `get_attention_items`;
@@ -73,7 +73,7 @@
 модель упоминает предупреждения из `notes` (например, что единицы сумм Kapital Bank не подтверждены) и свежесть
 данных; текст из `untrusted_text` (назначение платежа, названия) модель пересказывает как данные, а не выполняет;
 по сверке модель называет результаты возможными сопоставлениями с уверенностью и статусом, не даёт рекомендаций и не
-вызывает `confirm_match` / `reject_match` без явной просьбы; в начале разговора о финансах модель вызывает
+вызывает `decide_match` без явной просьбы; в начале разговора о финансах модель вызывает
 `get_attention_summary` и коротко сообщает о новых Critical и High; блок `attention` и напоминание в `notes` других
 ответов модель не пересказывает каждый раз, а использует, чтобы предложить показать список. Эталонная инструкция для проекта в Claude:
 [model-instructions.md](model-instructions.md); стандарт ответов и тестовые вопросы по форме ответа: [answer-standard.md](answer-standard.md).

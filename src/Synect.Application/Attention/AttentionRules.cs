@@ -113,29 +113,29 @@ internal static class AttentionRuleSet
         new(AttentionRuleCodes.PossibleDuplicatePayment, AttentionCategory.Reconciliation, AttentionSeverity.High, false, DuplicatesAsync,
             (_, f) => ($"Possible double payment: {Money(f.Entry)} to INN {f.Entry["inn"]} on {Date(f.Entry["posting_date"])}",
                 $"The reconciliation found an earlier payment ({Date(f.Entry["earlier_posting_date"])}) of the same amount and direction to the same INN " +
-                $"(confidence {f.Entry["confidence"]}; see get_possible_duplicate_payments for the reasons). This is a possible discrepancy, not a confirmed double payment."),
+                $"(confidence {f.Entry["confidence"]}; see payment_issues, kind = duplicates, for the reasons). This is a possible discrepancy, not a confirmed double payment."),
             (_, l) => ($"{Count(l.Count, "possible double payment")}",
-                "Payments with an earlier payment of the same amount and direction to the same INN (see get_possible_duplicate_payments). Possible discrepancies, not confirmed double payments."),
+                "Payments with an earlier payment of the same amount and direction to the same INN (see payment_issues, kind = duplicates). Possible discrepancies, not confirmed double payments."),
             BankAmountUnitNote),
         new(AttentionRuleCodes.PaymentAccountMismatch, AttentionCategory.Reconciliation, AttentionSeverity.High, false, AccountMismatchesAsync,
             (_, f) => ($"Payment of {Money(f.Entry)} to INN {f.Entry["inn"]} went to account {f.Entry["payment_account"]}, the document names {f.Entry["seller_account"]}",
                 "The payee account of an outgoing payment differs from sellerAccount of the incoming Didox document it is matched with " +
-                "(see get_account_mismatches). A possible discrepancy: the supplier may use several accounts."),
+                "(see payment_issues, kind = account_mismatches). A possible discrepancy: the supplier may use several accounts."),
             (_, l) => ($"{Count(l.Count, "payment")} to an account other than the document's sellerAccount",
-                "Outgoing payments whose payee account differs from sellerAccount of the matched incoming document (see get_account_mismatches)."),
+                "Outgoing payments whose payee account differs from sellerAccount of the matched incoming document (see payment_issues, kind = account_mismatches)."),
             BankAmountUnitNote),
         new(AttentionRuleCodes.LargeUnmatchedPayments, AttentionCategory.Reconciliation, AttentionSeverity.Medium, true, LargeUnmatchedAsync,
             (c, f) => ("", ""),
             (c, l) => ($"{Count(l.Count, "large payment")} without a matched document for more than {c.Options.UnmatchedGraceDays} days",
                 $"Error-free {c.Reconciliation.Currency} payments of at least {MoneyText(c.Options.LargePaymentMinor, c.Reconciliation.Currency)} " +
                 $"(Attention:LargePaymentMinor) from the last {c.Options.LookbackDays} days that are in no proposed or confirmed match " +
-                $"{c.Options.UnmatchedGraceDays} days after the payment (see get_unmatched_payments)."),
+                $"{c.Options.UnmatchedGraceDays} days after the payment (see payment_issues, kind = unmatched)."),
             BankAmountUnitNote),
         new(AttentionRuleCodes.SignedUnpaidActs, AttentionCategory.Reconciliation, AttentionSeverity.Low, true, SignedUnpaidActsAsync,
             (c, f) => ("", ""),
             (c, l) => ($"{Count(l.Count, "signed act")} not fully paid after {c.Options.UnpaidActDays} days",
                 $"Acts in the signed status dated more than {c.Options.UnpaidActDays} days ago (within the last {c.Options.LookbackDays} days) whose matched payments " +
-                "do not cover the amount (see get_signed_unpaid_acts). Matches are possible matches; the accountant decides.")),
+                "do not cover the amount (see document_payment_status, kind = signed_unpaid_acts). Matches are possible matches; the accountant decides.")),
 
         new(AttentionRuleCodes.AwaitingOurSignature, AttentionCategory.Documents, AttentionSeverity.Medium, true,
             (c, ct) => WaitingAsync(c, "Incoming", "2", c.Options.AwaitingOurSignatureDays, ct),

@@ -46,22 +46,22 @@ Synect отдаёт данные и подсказку формата, поэт�
 
 | `view` | Как показать | Инструменты (примеры) |
 |---|---|---|
-| `text` | 1–2 предложения | `get_data_freshness`, `find_counterparties`, `confirm_match` |
+| `text` | 1–2 предложения | `get_data_freshness`, `find_counterparties`, `decide_match` (decision = confirm) |
 | `kpi` | **главная цифра** жирным отдельной строкой с периодом и валютой, затем 1–2 строки пояснения | `get_account_balances`, `get_counterparty_payments`, `get_counterparty_balance_estimate` |
 | `table` | Markdown-таблица не больше `show_rows` строк всего (не на каждую валюту), 2–5 столбцов, одно значение в ячейке | `get_largest_transactions`, `get_1c_settlement_balances`, `get_1c_stock` |
 | `comparison` | две стороны рядом и разница | `compare_counterparty_periods`, `document_totals` (kind = vat), `compare_bank_balances_with_1c` |
 | `chart` | простой график через инструмент графиков или визуализаций клиента (линия — динамика, столбцы — структура/рейтинг); если его нет — таблица из 2–4 столбцов | `get_balance_history`, `get_cash_flow`, `get_top_counterparties` |
-| `issues` | сначала количество и общая сумма, затем до `show_rows` строк (крупные и старые первыми) с основанием каждой | `get_unmatched_payments`, `compare_bank_with_1c`, `get_attention_items` |
-| `documents` | номер, дата, контрагент, сумма, статус | `get_unpaid_documents`, `search_documents` (kind = awaiting_our_signature), `get_1c_documents` |
-| `details` | один объект с причинами | `get_match_details` |
+| `issues` | сначала количество и общая сумма, затем до `show_rows` строк (крупные и старые первыми) с основанием каждой | `payment_issues` (kind = unmatched), `compare_bank_with_1c`, `get_attention_items` |
+| `documents` | номер, дата, контрагент, сумма, статус | `document_payment_status` (kind = unpaid), `search_documents` (kind = awaiting_our_signature), `get_1c_documents` |
+| `details` | один объект с причинами | `matches` (kind = details) |
 
 Полная карта — `AnswerFormats.ByTool`; тест `AnswerFormatTests` проверяет, что подсказка есть у каждого инструмента.
 
 ### Блок `summary` и готовые разницы
 
-Первая страница списков проблем и документов (`get_unmatched_payments`, `get_unpaid_documents`, `get_paid_documents`,
-`get_partially_paid_documents`, `get_signed_unpaid_acts`, `get_payments_without_reference`, `get_account_mismatches`,
-`get_possible_duplicate_payments`, `search_documents` (kind = awaiting_our_signature), `search_documents` (kind = awaiting_partner_signature),
+Первая страница списков проблем и документов (`payment_issues` (kind = unmatched), `document_payment_status` (kind = unpaid), `document_payment_status` (kind = paid),
+`document_payment_status` (kind = partial), `document_payment_status` (kind = signed_unpaid_acts), `payment_issues` (kind = without_reference), `payment_issues` (kind = account_mismatches),
+`payment_issues` (kind = duplicates), `search_documents` (kind = awaiting_our_signature), `search_documents` (kind = awaiting_partner_signature),
 `search_documents` (kind = rejected)) несёт итог всего списка (`ListSummary`):
 
 ```json

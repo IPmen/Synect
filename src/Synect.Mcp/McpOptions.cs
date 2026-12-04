@@ -119,5 +119,5 @@ public sealed class McpNotesOptions
 
     /// <summary>Added to tools that compare documents and payments by INN without the reconciliation.</summary>
     public string NotReconciliation { get; set; } =
-        "This is a check whether Didox documents exist for the INN, not a matching of payments with documents (Это проверка наличия документов по ИНН, а не сопоставление платежей с документами). For matches use the reconciliation tools (get_paid_documents, get_unpaid_documents, get_unmatched_payments, get_counterparty_balance_estimate).";
+        "This is a check whether Didox documents exist for the INN, not a matching of payments with documents (Это проверка наличия документов по ИНН, а не сопоставление платежей с документами). For matches use the reconciliation tools (document_payment_status, payment_issues with kind = unmatched, get_counterparty_balance_estimate).";
 }

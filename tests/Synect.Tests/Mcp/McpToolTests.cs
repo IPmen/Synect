@@ -21,13 +21,11 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         "get_account_balances", "get_balance_history", "get_balance_stats", "get_cash_flow", "get_largest_transactions",
         "get_transactions_for_day", "find_idle_accounts", "check_balance_integrity",
         "find_counterparties", "get_counterparty_payments", "get_top_counterparties", "get_counterparty_summary", "compare_counterparty_periods",
-        "get_counterparty_changes", "get_payments_without_documents", "get_counterparty_concentration",
+        "get_counterparty_changes", "get_counterparty_concentration",
         "search_documents", "document_totals",
         "request_data_refresh",
-        "get_paid_documents", "get_unpaid_documents", "get_partially_paid_documents", "get_unmatched_payments", "get_signed_unpaid_acts",
-        "get_multi_document_payments", "get_amount_differences", "get_payments_without_reference", "get_payment_delay_stats",
-        "get_account_mismatches", "get_possible_duplicate_payments", "get_counterparty_balance_estimate", "get_match_details",
-        "confirm_match", "reject_match",
+        "document_payment_status", "payment_issues", "matches", "get_payment_delay_stats", "get_counterparty_balance_estimate",
+        "decide_match",
         "get_attention_items", "get_attention_summary", "update_attention_item",
         "list_organizations", "get_portfolio_overview", "get_connections_overview",
         // 1C (stage 8b).
@@ -45,6 +43,16 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["search_documents.rejected"] = new { kind = "rejected", from = "2026-10-01", to = "2026-10-31" },
         ["search_documents.largest"] = new { kind = "largest", from = "2026-10-01", to = "2026-10-31" },
         ["document_totals.counts"] = new { kind = "counts", from = "2026-10-01", to = "2026-10-31" },
+        ["document_payment_status.paid"] = new { kind = "paid", from = "2026-10-01", to = "2026-10-31" },
+        ["document_payment_status.partial"] = new { kind = "partial", from = "2026-10-01", to = "2026-10-31" },
+        ["document_payment_status.signed_unpaid_acts"] = new { kind = "signed_unpaid_acts", from = "2026-10-01", to = "2026-10-31" },
+        ["payment_issues.without_reference"] = new { kind = "without_reference", from = "2026-10-01", to = "2026-10-31" },
+        ["payment_issues.without_documents"] = new { kind = "without_documents", from = "2026-10-01", to = "2026-10-31" },
+        ["payment_issues.duplicates"] = new { kind = "duplicates", from = "2026-10-01", to = "2026-10-31" },
+        ["payment_issues.account_mismatches"] = new { kind = "account_mismatches", from = "2026-10-01", to = "2026-10-31" },
+        ["matches.amount_differences"] = new { kind = "amount_differences", from = "2026-10-01", to = "2026-10-31" },
+        ["matches.details"] = new { kind = "details", match_id = "00000000-0000-0000-0000-000000000001" },
+        ["decide_match.reject"] = new { decision = "reject", match_id = "00000000-0000-0000-0000-000000000001" },
     };
 
     /// <summary>Every call of the safety tests: each tool with ValidArgs, plus every other kind of a merged tool (KindArgs).</summary>
@@ -62,10 +70,10 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     public static readonly string[] PortfolioTools = ["list_organizations", "get_portfolio_overview", "get_connections_overview"];
 
     /// <summary>Tools that change data (only Synect's own: the sync queue or the reconciliation decisions).</summary>
-    public static readonly string[] WritingTools = ["request_data_refresh", "confirm_match", "reject_match", "update_attention_item"];
+    public static readonly string[] WritingTools = ["request_data_refresh", "decide_match", "update_attention_item"];
 
     /// <summary>Tools that need the review scope.</summary>
-    public static readonly string[] ReviewTools = ["confirm_match", "reject_match", "update_attention_item"];
+    public static readonly string[] ReviewTools = ["decide_match", "update_attention_item"];
 
     private static readonly object October = new { from = "2026-10-01", to = "2026-10-31" };
 
@@ -87,29 +95,19 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["get_counterparty_summary"] = new { inn = Alpha, from = "2026-09-01", to = "2026-10-31" },
         ["compare_counterparty_periods"] = new { from_a = "2026-09-01", to_a = "2026-09-30", from_b = "2026-10-01", to_b = "2026-10-31" },
         ["get_counterparty_changes"] = new { from = "2026-10-01", to = "2026-10-31", kind = "new" },
-        ["get_payments_without_documents"] = October,
         ["get_counterparty_concentration"] = new { from = "2026-10-01", to = "2026-10-31", direction = "incoming" },
         ["search_documents"] = new { inn = Alpha },
         ["document_totals"] = new { kind = "vat", from = "2026-10-01", to = "2026-10-31" },
         ["request_data_refresh"] = new { source = "all" },
-        ["get_paid_documents"] = October,
-        ["get_unpaid_documents"] = October,
-        ["get_partially_paid_documents"] = October,
-        ["get_unmatched_payments"] = October,
-        ["get_signed_unpaid_acts"] = October,
-        ["get_multi_document_payments"] = October,
-        ["get_amount_differences"] = October,
-        ["get_payments_without_reference"] = October,
+        ["document_payment_status"] = new { kind = "unpaid", from = "2026-10-01", to = "2026-10-31" },
+        ["payment_issues"] = new { kind = "unmatched", from = "2026-10-01", to = "2026-10-31" },
+        ["matches"] = new { kind = "multi_document", from = "2026-10-01", to = "2026-10-31" },
         ["get_payment_delay_stats"] = October,
-        ["get_account_mismatches"] = October,
-        ["get_possible_duplicate_payments"] = October,
         ["get_counterparty_balance_estimate"] = new { inn = Alpha },
         ["list_organizations"] = new { },
         ["get_portfolio_overview"] = new { },
         ["get_connections_overview"] = new { },
-        ["get_match_details"] = new { match_id = "00000000-0000-0000-0000-000000000001" },
-        ["confirm_match"] = new { match_id = "00000000-0000-0000-0000-000000000001" },
-        ["reject_match"] = new { match_id = "00000000-0000-0000-0000-000000000001" },
+        ["decide_match"] = new { decision = "confirm", match_id = "00000000-0000-0000-0000-000000000001" },
         ["get_1c_documents"] = null,
         ["get_1c_payment_orders"] = null,
         ["get_1c_settlement_balances"] = null,
@@ -321,6 +319,11 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     [InlineData("search_documents", """{"kind":"awaiting_our_signature","inn":"301000001"}""", "'inn' does not apply to kind = awaiting_our_signature")]
     [InlineData("search_documents", """{"kind":"signed"}""", "must be one of: search, awaiting_our_signature")]
     [InlineData("document_totals", """{"kind":"vat","from":"2026-10-01","to":"2026-10-31","limit":5}""", "'limit' does not apply to kind = vat")]
+    [InlineData("payment_issues", """{"kind":"without_documents","from":"2026-10-01","to":"2026-10-31","inn":"301000001"}""", "'inn' does not apply to kind = without_documents")]
+    [InlineData("payment_issues", """{"kind":"duplicates","from":"2026-10-01","to":"2026-10-31","without_inn":"only"}""", "'without_inn' does not apply to kind = duplicates")]
+    [InlineData("matches", """{"kind":"details","match_id":"00000000-0000-0000-0000-000000000001","inn":"301000001"}""", "'inn' does not apply to kind = details")]
+    [InlineData("matches", """{"kind":"multi_document","from":"2026-10-01","to":"2026-10-31","match_id":"00000000-0000-0000-0000-000000000001"}""", "'match_id' does not apply to kind = multi_document")]
+    [InlineData("document_payment_status", """{"kind":"overdue","from":"2026-10-01","to":"2026-10-31"}""", "must be one of: paid, unpaid, partial")]
     public async Task Invalid_arguments_give_clear_english_errors(string tool, string args, string expected)
     {
         RequirePostgres();

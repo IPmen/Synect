@@ -3,6 +3,7 @@ using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Synect.Application.Analytics;
+using Synect.Application.Analytics.Counterparties;
 using Synect.Application.Reconciliation;
 using Synect.Domain.Reconciliation;
 using Synect.Mcp.Hosting;
@@ -25,17 +26,44 @@ internal static class ReconciliationText
     public const string OptionalInn = "Optional counterparty INN (9 or 14 digits).";
 }
 
-/// <summary>Block G, E3 and E11: the stored reconciliation of bank payments with Didox documents. Read only.</summary>
+/// <summary>
+/// Block G, E3 and E11: the stored reconciliation of bank payments with Didox documents. Read only. Merged tools:
+/// document_payment_status (paid / unpaid / partial / signed unpaid acts), payment_issues (payments that may need a check)
+/// and matches (multi-document, amount differences, one match in detail).
+/// </summary>
 [McpServerToolType]
-public sealed class ReconciliationTools(ToolRunner runner, Presenter p, ReconciliationQueries queries, TimeProvider time)
+public sealed class ReconciliationTools(ToolRunner runner, Presenter p, ReconciliationQueries queries, CounterpartyAnalytics counterparties, TimeProvider time)
 {
     private const ToolGroup Group = ToolGroup.Bank | ToolGroup.Documents | ToolGroup.Reconciliation;
 
-    [McpServerTool(Name = "get_paid_documents", Title = "Paid documents", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Didox documents (invoices, acts) of the period that are fully covered by matched payments, with the paid amount, the last payment date and the matches (G1). " +
-                 "Examples: «Какие счета-фактуры за октябрь оплачены?», «Оплачены ли документы ООО Альфа?», «Qaysi hisob-fakturalar to'langan?»." +
+    public const string PaymentStatus = "document_payment_status";
+    public const string PaymentIssues = "payment_issues";
+    public const string MatchesTool = "matches";
+
+    /// <summary>Kinds of document_payment_status.</summary>
+    public static readonly string[] PaymentStatusKinds = ["paid", "unpaid", "partial", "signed_unpaid_acts"];
+
+    /// <summary>Kinds of payment_issues.</summary>
+    public static readonly string[] PaymentIssueKinds = ["unmatched", "without_reference", "without_documents", "duplicates", "account_mismatches"];
+
+    /// <summary>Kinds of matches.</summary>
+    public static readonly string[] MatchKinds = ["multi_document", "amount_differences", "details"];
+
+    private static readonly IReadOnlyDictionary<string, string> PaymentStatusKind = PaymentStatusKinds.ToDictionary(k => k, k => k);
+    private static readonly IReadOnlyDictionary<string, string> PaymentIssueKind = PaymentIssueKinds.ToDictionary(k => k, k => k);
+    private static readonly IReadOnlyDictionary<string, string> MatchKind = MatchKinds.ToDictionary(k => k, k => k);
+
+    [McpServerTool(Name = PaymentStatus, Title = "Payment state of documents", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Didox documents (invoices, acts) of the period by their payment state in the reconciliation with bank payments (G1, G2, G3, G6). kind: " +
+                 "paid - fully covered by matched payments, with the paid amount, last payment date and matches; " +
+                 "unpaid - no matched payment at all, with the closest candidate payment when there is one (a hint, never a match); " +
+                 "partial - paid in part, with the remaining amount; " +
+                 "signed_unpaid_acts - signed acts (type 005, status 3) not fully paid, with paid and remaining amounts. " +
+                 "Examples: «Какие счета-фактуры за октябрь оплачены?» (paid); «Что нам не оплатили за сентябрь?», «Какие входящие счета мы ещё не оплатили?» (unpaid); " +
+                 "«Сколько осталось оплатить по счетам Альфы?» (partial); «Какие подписанные акты ещё не оплачены?» (signed_unpaid_acts)." +
                  ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetPaidDocuments(
+    public Task<CallToolResult> DocumentPaymentStatus(
+        [Description("paid, unpaid, partial or signed_unpaid_acts.")] string kind,
         [Description("Period start (document date), yyyy-MM-dd. " + Dates)] string from,
         [Description("Period end, yyyy-MM-dd.")] string to,
         [Description(ReconciliationText.OptionalInn)] string? inn = null,
@@ -43,154 +71,101 @@ public sealed class ReconciliationTools(ToolRunner runner, Presenter p, Reconcil
         [Description(Limit)] int? limit = null,
         [Description(CursorText)] string? cursor = null,
         CancellationToken cancellationToken = default) =>
-        Documents("get_paid_documents", from, to, inn, direction, limit, cursor, queries.GetPaidDocumentsAsync, cancellationToken);
-
-    [McpServerTool(Name = "get_unpaid_documents", Title = "Unpaid documents", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Didox documents of the period with no matched payment at all, with the closest candidate payment when there is one (a hint below the threshold, never a match) (G2). " +
-                 "Examples: «Какие счета-фактуры не оплачены?», «Что нам не оплатили за сентябрь?», «Какие входящие счета мы ещё не оплатили?», «To'lanmagan hisob-fakturalar»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetUnpaidDocuments(
-        [Description("Period start (document date), yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description(ReconciliationText.DocumentDirection)] string? direction = null,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        Documents("get_unpaid_documents", from, to, inn, direction, limit, cursor, queries.GetUnpaidDocumentsAsync, cancellationToken);
-
-    [McpServerTool(Name = "get_partially_paid_documents", Title = "Partially paid documents", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Didox documents of the period paid only in part, with the remaining amount to pay (G3). " +
-                 "Examples: «Какие документы оплачены частично и сколько осталось?», «Остаток к оплате по счетам Альфы», «Qisman to'langan hujjatlar»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetPartiallyPaidDocuments(
-        [Description("Period start (document date), yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description(ReconciliationText.DocumentDirection)] string? direction = null,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        Documents("get_partially_paid_documents", from, to, inn, direction, limit, cursor, queries.GetPartiallyPaidDocumentsAsync, cancellationToken);
-
-    [McpServerTool(Name = "get_signed_unpaid_acts", Title = "Signed unpaid acts", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Acts (document type 005) in the signed status (3) that are not fully paid, with paid and remaining amounts (G6). " +
-                 "Examples: «Какие подписанные акты ещё не оплачены?», «Подписанные акты без оплаты за квартал», «Imzolangan, lekin to'lanmagan dalolatnomalar»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetSignedUnpaidActs(
-        [Description("Period start (document date), yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description(ReconciliationText.DocumentDirection)] string? direction = null,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        Documents("get_signed_unpaid_acts", from, to, inn, direction, limit, cursor, queries.GetSignedUnpaidActsAsync, cancellationToken);
-
-    [McpServerTool(Name = "get_unmatched_payments", Title = "Unmatched payments", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Bank payments of the period that are in no proposed or confirmed match: flag without_inn, excluded_reason (without_inn, currency_not_reconciled), " +
-                 "whether the counterparty has documents at all, and the closest candidate document when there is one (G4). With direction = outgoing it lists " +
-                 "expense payments without a counterparty document (G5). " +
-                 "Examples: «Какие поступления не сопоставлены с документами?», «Какие расходы прошли без документа контрагента?», «Платежи без ИНН за октябрь», «Hujjatsiz to'lovlar»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetUnmatchedPayments(
-        [Description("Period start (payment date), yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(ReconciliationText.PaymentDirection)] string? direction = null,
-        [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description("Payments without a counterparty INN: include (default), only or exclude.")] string without_inn = "include",
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        runner.RunAsync("get_unmatched_payments", Group, async (a, ct) =>
+        runner.RunAsync(PaymentStatus, Group, async (a, ct) =>
         {
-            var period = a.DatePeriod("from", from, "to", to);
-            var dir = a.OptionalEnum("direction", direction, ToolEnums.PaymentDirection);
-            var i = a.OptionalInn("inn", inn);
-            var noInn = a.Enum("without_inn", without_inn, ToolEnums.WithoutInn);
-            var filter = new PaymentFilter(period, i, dir, noInn);
-            var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => queries.GetUnmatchedPaymentsAsync(filter, pg, c), a.Page(limit, cursor),
-                runner.Options.MaxLimit, u => new ListSummary.Item(u.Currency, u.Amount, Group: UnmatchedGroup(u)), ct);
-            return ToolOutputs.Page(r, summary, u => new
+            var k = a.Enum("kind", kind, PaymentStatusKind);
+            Func<DocumentFilter, PageRequest?, CancellationToken, Task<AnalyticsResult<Page<ReconciledDocument>>>> query = k switch
             {
-                u.Id,
-                u.AccountId,
-                AccountNumber = p.Account(u.AccountNumber),
-                u.PostingDate,
-                u.PaymentDirection,
-                u.ExpectedDocumentDirection,
-                Amount = p.Money(u.Amount, u.Currency),
-                u.Inn,
-                CounterpartyName = p.Untrusted(u.CounterpartyName),
-                CounterpartyAccount = p.Account(u.CounterpartyAccount),
-                Purpose = p.Untrusted(u.Purpose),
-                u.WithoutInn,
-                u.ExcludedReason,
-                u.CounterpartyHasDocuments,
-                NearestCandidate = Hint(u.NearestCandidate),
-            }, [ReconciliationNotes.Hints]);
+                "paid" => queries.GetPaidDocumentsAsync,
+                "unpaid" => queries.GetUnpaidDocumentsAsync,
+                "partial" => queries.GetPartiallyPaidDocumentsAsync,
+                _ => queries.GetSignedUnpaidActsAsync,
+            };
+            return (await DocumentsAsync(a, from, to, inn, direction, limit, cursor, query, ct)) with { FormatKey = $"{PaymentStatus}:{k}" };
         }, cancellationToken);
 
-    [McpServerTool(Name = "get_multi_document_payments", Title = "Payments for several documents", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Matches where one payment covers several documents (one_to_many) or several payments cover one document (many_to_one), with all payments, documents and allocations (G7). " +
-                 "Examples: «Какие платежи закрывают сразу несколько счетов?», «Какие счета оплачены несколькими платежами?»." +
+    [McpServerTool(Name = PaymentIssues, Title = "Payments to check", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Bank payments of the period that may need a check (G4, G5, G9, B8, G12, G11). kind: " +
+                 "unmatched - in no proposed or confirmed match: flag without_inn, excluded_reason (without_inn, currency_not_reconciled), whether the counterparty " +
+                 "has documents at all and the closest candidate document; with direction = outgoing, expenses without a counterparty document; " +
+                 "without_reference - the purpose names neither a document nor a contract number (Russian and Uzbek words), with whether it is matched anyway; " +
+                 "without_documents - outgoing payments to INNs with no Didox document at all: checks that documents exist and does NOT match payments with documents; " +
+                 "duplicates - pairs to or from one counterparty with the same direction, currency and amount that may be a double payment (the same document in both " +
+                 "purposes, the same purpose within 30 days, or dates within 3 days), with confidence and reasons; " +
+                 "account_mismatches - matched payments for incoming documents sent to an account other than the sellerAccount of the document. " +
+                 "inn: every kind but without_documents; direction: unmatched and without_reference; without_inn: unmatched. " +
+                 "Examples: «Какие поступления не сопоставлены с документами?», «Какие расходы прошли без документа?» (unmatched); " +
+                 "«Платежи без номера счёта в назначении» (without_reference); «Каким контрагентам мы платили без документов?» (without_documents); " +
+                 "«Не оплатили ли мы один счёт дважды?» (duplicates); «Платили ли мы на счёт, которого нет в счёте-фактуре?» (account_mismatches)." +
                  ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetMultiDocumentPayments(
-        [Description("Period start (first payment date of the match), yyyy-MM-dd. " + Dates)] string from,
+    public Task<CallToolResult> GetPaymentIssues(
+        [Description("unmatched, without_reference, without_documents, duplicates or account_mismatches.")] string kind,
+        [Description("Period start (payment date; duplicates: date of the later payment), yyyy-MM-dd. " + Dates)] string from,
         [Description("Period end, yyyy-MM-dd.")] string to,
         [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description(ReconciliationText.Status)] string? status = null,
+        [Description("unmatched, without_reference: " + ReconciliationText.PaymentDirection)] string? direction = null,
+        [Description("unmatched: payments without a counterparty INN: include (default), only or exclude.")] string without_inn = "include",
         [Description(Limit)] int? limit = null,
         [Description(CursorText)] string? cursor = null,
         CancellationToken cancellationToken = default) =>
-        Matches("get_multi_document_payments", from, to, inn, status, limit, cursor, queries.GetMultiDocumentMatchesAsync, cancellationToken);
-
-    [McpServerTool(Name = "get_amount_differences", Title = "Amount differences", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Matches where the payments and the documents differ in total: partial payments (difference < 0) and overpayments (difference > 0, reason Overpaid) (G8). " +
-                 "Examples: «Где сумма платежа не совпадает с суммой счёта?», «Есть ли переплаты?», «Расхождения сумм по Альфе»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetAmountDifferences(
-        [Description("Period start (first payment date of the match), yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description(ReconciliationText.Status)] string? status = null,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        Matches("get_amount_differences", from, to, inn, status, limit, cursor, queries.GetAmountDifferencesAsync, cancellationToken);
-
-    [McpServerTool(Name = "get_payments_without_reference", Title = "Payments without document numbers", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Payments of the period whose purpose names neither a document number nor a contract number (Russian and Uzbek words are recognised), with whether the payment is matched anyway (G9). " +
-                 "Examples: «Какие платежи без номера счёта и договора в назначении?», «Shartnoma raqamisiz to'lovlar»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetPaymentsWithoutReference(
-        [Description("Period start (payment date), yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(ReconciliationText.PaymentDirection)] string? direction = null,
-        [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        runner.RunAsync("get_payments_without_reference", Group, async (a, ct) =>
+        // Payments without documents compare totals by INN (no reconciliation), so they carry the bank and counterparty notes.
+        runner.RunAsync(PaymentIssues, IsKind(kind, "without_documents") ? ToolGroup.Bank | ToolGroup.Counterparties | ToolGroup.Documents : Group, async (a, ct) =>
         {
-            var period = a.DatePeriod("from", from, "to", to);
-            var dir = a.OptionalEnum("direction", direction, ToolEnums.PaymentDirection);
-            var i = a.OptionalInn("inn", inn);
-            var filter = new PaymentFilter(period, i, dir);
-            var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => queries.GetPaymentsWithoutReferenceAsync(filter, pg, c), a.Page(limit, cursor),
-                runner.Options.MaxLimit, x => new ListSummary.Item(x.Currency, x.Amount), ct);
-            return ToolOutputs.Page(r, summary, x => new
+            var k = a.Enum("kind", kind, PaymentIssueKind);
+            var noInnGiven = without_inn is { } wi && !string.Equals(wi.Trim(), "include", StringComparison.OrdinalIgnoreCase) ? without_inn : null;
+            switch (k)
             {
-                x.Id,
-                AccountNumber = p.Account(x.AccountNumber),
-                x.PostingDate,
-                x.PaymentDirection,
-                Amount = p.Money(x.Amount, x.Currency),
-                x.Inn,
-                CounterpartyName = p.Untrusted(x.CounterpartyName),
-                Purpose = p.Untrusted(x.Purpose),
-                x.Matched,
-            }, ["The purpose is checked for document and contract numbers with a word list (Russian, Uzbek Latin and Cyrillic); unusual spellings may be missed."]);
+                case "without_reference": a.OnlyFor(k, ("without_inn", noInnGiven)); break;
+                case "without_documents": a.OnlyFor(k, ("inn", inn), ("direction", direction), ("without_inn", noInnGiven)); break;
+                case "duplicates" or "account_mismatches": a.OnlyFor(k, ("direction", direction), ("without_inn", noInnGiven)); break;
+            }
+            var output = k switch
+            {
+                "unmatched" => await UnmatchedAsync(a, from, to, direction, inn, without_inn, limit, cursor, ct),
+                "without_reference" => await WithoutReferenceAsync(a, from, to, direction, inn, limit, cursor, ct),
+                "without_documents" => await WithoutDocumentsAsync(a, from, to, limit, cursor, ct),
+                "duplicates" => await DuplicatesAsync(a, from, to, inn, limit, cursor, ct),
+                _ => await AccountMismatchesAsync(a, from, to, inn, limit, cursor, ct),
+            };
+            return output with { FormatKey = $"{PaymentIssues}:{k}" };
+        }, cancellationToken);
+
+    [McpServerTool(Name = MatchesTool, Title = "Reconciliation matches", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Matches of payments with documents (G7, G8) and one match in detail. kind: " +
+                 "multi_document - one payment covers several documents (one_to_many) or several payments cover one document (many_to_one), with all payments, " +
+                 "documents and allocations; " +
+                 "amount_differences - the payments and the documents differ in total: partial payments (difference < 0) and overpayments (difference > 0, reason Overpaid); " +
+                 "details - everything about one match by match_id (from another reconciliation answer): payments and documents with allocated amounts, reasons, " +
+                 "confidence, status and decision, rules version. multi_document and amount_differences take the period, inn and status; details only match_id. " +
+                 "Examples: «Какие платежи закрывают сразу несколько счетов?» (multi_document); «Есть ли переплаты?», «Где сумма платежа не совпадает с суммой счёта?» " +
+                 "(amount_differences); «Почему этот платёж сопоставлен с этим счётом?» (details)." +
+                 ReconciliationText.Matching + InnHint + Common)]
+    public Task<CallToolResult> GetMatches(
+        [Description("multi_document, amount_differences or details.")] string kind,
+        [Description("Period start (first payment date of the match), yyyy-MM-dd; not for details. " + Dates)] string? from = null,
+        [Description("Period end, yyyy-MM-dd.")] string? to = null,
+        [Description(ReconciliationText.OptionalInn)] string? inn = null,
+        [Description(ReconciliationText.Status)] string? status = null,
+        [Description("details: match_id returned by another reconciliation answer.")] string? match_id = null,
+        [Description(Limit)] int? limit = null,
+        [Description(CursorText)] string? cursor = null,
+        CancellationToken cancellationToken = default) =>
+        runner.RunAsync(MatchesTool, Group, async (a, ct) =>
+        {
+            var k = a.Enum("kind", kind, MatchKind);
+            if (k == "details")
+            {
+                a.OnlyFor(k, ("from", from), ("to", to), ("inn", inn), ("status", status), ("limit", limit), ("cursor", cursor));
+                return (await DetailsAsync(a, match_id, ct)) with { FormatKey = $"{MatchesTool}:{k}" };
+            }
+            a.OnlyFor(k, ("match_id", match_id));
+            var period = a.DatePeriod("from", from, "to", to);
+            var i = a.OptionalInn("inn", inn);
+            var s = a.OptionalEnum("status", status, ToolEnums.MatchStatus);
+            var r = k == "multi_document"
+                ? await queries.GetMultiDocumentMatchesAsync(period, i, s, a.Page(limit, cursor), ct)
+                : await queries.GetAmountDifferencesAsync(period, i, s, a.Page(limit, cursor), ct);
+            return ToolOutputs.Page(r, Match) with { FormatKey = $"{MatchesTool}:{k}" };
         }, cancellationToken);
 
     [McpServerTool(Name = "get_payment_delay_stats", Title = "Days from document to payment", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
@@ -252,78 +227,6 @@ public sealed class ReconciliationTools(ToolRunner runner, Presenter p, Reconcil
             ]);
         }, cancellationToken);
 
-    [McpServerTool(Name = "get_account_mismatches", Title = "Payments to another account", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Matched payments for incoming documents (we buy) sent to a bank account other than the sellerAccount written in the document (G11). " +
-                 "Examples: «Платили ли мы на счёт, которого нет в счёте-фактуре?», «Платежи поставщикам на другой расчётный счёт»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetAccountMismatches(
-        [Description("Period start (payment date), yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        runner.RunAsync("get_account_mismatches", Group, async (a, ct) =>
-        {
-            var period = a.DatePeriod("from", from, "to", to);
-            var i = a.OptionalInn("inn", inn);
-            var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => queries.GetAccountMismatchesAsync(period, i, pg, c), a.Page(limit, cursor),
-                runner.Options.MaxLimit, x => new ListSummary.Item(x.Currency, x.Amount), ct);
-            return ToolOutputs.Page(r, summary, x => new
-            {
-                x.MatchId,
-                x.Status,
-                x.Confidence,
-                x.Inn,
-                CounterpartyName = p.Untrusted(x.CounterpartyName),
-                x.PaymentId,
-                x.PostingDate,
-                Amount = p.Money(x.Amount, x.Currency),
-                PaymentAccount = p.Account(x.PaymentAccount),
-                x.DocumentId,
-                DocumentNumber = p.Code(x.DocumentNumber),
-                x.DocumentDate,
-                SellerAccount = p.Account(x.SellerAccount),
-            }, ["Only documents that carry sellerAccount can be checked; account numbers are compared by their digits."]);
-        }, cancellationToken);
-
-    [McpServerTool(Name = "get_possible_duplicate_payments", Title = "Possible double payments", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Pairs of payments to or from one counterparty with the same direction, currency and amount that may be a double payment: the same document named in both purposes, " +
-                 "the same purpose within 30 days, or dates within 3 days; with confidence and reasons (G12). " +
-                 "Examples: «Не оплатили ли мы один счёт дважды?», «Возможные двойные оплаты за месяц», «Ikki marta to'langan hisoblar bormi?»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetPossibleDuplicatePayments(
-        [Description("Period start (date of the later payment), yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(ReconciliationText.OptionalInn)] string? inn = null,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        runner.RunAsync("get_possible_duplicate_payments", Group, async (a, ct) =>
-        {
-            var period = a.DatePeriod("from", from, "to", to);
-            var i = a.OptionalInn("inn", inn);
-            var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => queries.GetPossibleDuplicatePaymentsAsync(period, i, pg, c), a.Page(limit, cursor),
-                runner.Options.MaxLimit, x => new ListSummary.Item(x.Currency, x.Amount), ct);
-            return ToolOutputs.Page(r, summary, x => new
-            {
-                x.PaymentId,
-                x.PostingDate,
-                x.EarlierPaymentId,
-                x.EarlierPostingDate,
-                x.PaymentDirection,
-                Amount = p.Money(x.Amount, x.Currency),
-                x.Inn,
-                CounterpartyName = p.Untrusted(x.CounterpartyName),
-                Purpose = p.Untrusted(x.Purpose),
-                EarlierPurpose = p.Untrusted(x.EarlierPurpose),
-                x.Confidence,
-                x.Reasons,
-                x.PaymentMatched,
-                x.EarlierPaymentMatched,
-            }, ["A possible double payment is a pattern in the data, not a confirmed error; the accountant checks it."]);
-        }, cancellationToken);
-
     [McpServerTool(Name = "get_counterparty_balance_estimate", Title = "Counterparty balance estimate", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("ESTIMATE of what a counterparty owes us and what we owe it without 1C (E3): documents (paid types, counted statuses, UZS) up to as_of minus the payments matched to them; " +
                  "receivable = our outgoing documents - matched incoming payments, payable = incoming documents - matched outgoing payments; also unmatched payment totals and " +
@@ -361,79 +264,179 @@ public sealed class ReconciliationTools(ToolRunner runner, Presenter p, Reconcil
             }, ["This is an ESTIMATE from bank and Didox data, not the accounting debt (Это оценка по данным банка и Didox, а не бухгалтерский долг): no 1C, no opening balances, unmatched payments are not netted."]);
         }, cancellationToken);
 
-    [McpServerTool(Name = "get_match_details", Title = "Match details", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Everything about one match by match_id (from another reconciliation tool): its payments and documents with allocated amounts, reasons, confidence, " +
-                 "status and decision, rules version. Examples: «Почему этот платёж сопоставлен с этим счётом?», «Покажи детали сопоставления»." +
-                 ReconciliationText.Matching + Common)]
-    public Task<CallToolResult> GetMatchDetails(
-        [Description("match_id returned by another reconciliation tool.")] string match_id,
-        CancellationToken cancellationToken = default) =>
-        runner.RunAsync("get_match_details", Group, async (a, ct) =>
+    // ---- Kinds of payment_issues ----
+
+    private async Task<ToolOutput> UnmatchedAsync(ToolArgs a, string from, string to, string? direction, string? inn, string without_inn, int? limit, string? cursor, CancellationToken ct)
+    {
+        var period = a.DatePeriod("from", from, "to", to);
+        var dir = a.OptionalEnum("direction", direction, ToolEnums.PaymentDirection);
+        var i = a.OptionalInn("inn", inn);
+        var noInn = a.Enum("without_inn", without_inn, ToolEnums.WithoutInn);
+        var filter = new PaymentFilter(period, i, dir, noInn);
+        var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => queries.GetUnmatchedPaymentsAsync(filter, pg, c), a.Page(limit, cursor),
+            runner.Options.MaxLimit, u => new ListSummary.Item(u.Currency, u.Amount, Group: UnmatchedGroup(u)), ct);
+        return ToolOutputs.Page(r, summary, u => new
         {
-            var id = a.RequiredGuid("match_id", match_id);
-            var r = await queries.GetMatchDetailsAsync(id, ct);
-            if (r.Data is not { } d)
-                return new ToolOutput(null, 0, r.Freshness, Notes: ["No match with this match_id exists for the client (it may have been recalculated); call the list tool again."]);
-            return new ToolOutput(new
-            {
-                Match = Match(d.Match),
-                d.RunId,
-                d.RulesVersion,
-                d.RunFinishedAt,
-                DecidedByKeyId = d.DecidedByKey,
-            }, 1, r.Freshness);
-        }, cancellationToken);
+            u.Id,
+            u.AccountId,
+            AccountNumber = p.Account(u.AccountNumber),
+            u.PostingDate,
+            u.PaymentDirection,
+            u.ExpectedDocumentDirection,
+            Amount = p.Money(u.Amount, u.Currency),
+            u.Inn,
+            CounterpartyName = p.Untrusted(u.CounterpartyName),
+            CounterpartyAccount = p.Account(u.CounterpartyAccount),
+            Purpose = p.Untrusted(u.Purpose),
+            u.WithoutInn,
+            u.ExcludedReason,
+            u.CounterpartyHasDocuments,
+            NearestCandidate = Hint(u.NearestCandidate),
+        }, [ReconciliationNotes.Hints]);
+    }
+
+    private async Task<ToolOutput> WithoutReferenceAsync(ToolArgs a, string from, string to, string? direction, string? inn, int? limit, string? cursor, CancellationToken ct)
+    {
+        var period = a.DatePeriod("from", from, "to", to);
+        var dir = a.OptionalEnum("direction", direction, ToolEnums.PaymentDirection);
+        var i = a.OptionalInn("inn", inn);
+        var filter = new PaymentFilter(period, i, dir);
+        var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => queries.GetPaymentsWithoutReferenceAsync(filter, pg, c), a.Page(limit, cursor),
+            runner.Options.MaxLimit, x => new ListSummary.Item(x.Currency, x.Amount), ct);
+        return ToolOutputs.Page(r, summary, x => new
+        {
+            x.Id,
+            AccountNumber = p.Account(x.AccountNumber),
+            x.PostingDate,
+            x.PaymentDirection,
+            Amount = p.Money(x.Amount, x.Currency),
+            x.Inn,
+            CounterpartyName = p.Untrusted(x.CounterpartyName),
+            Purpose = p.Untrusted(x.Purpose),
+            x.Matched,
+        }, ["The purpose is checked for document and contract numbers with a word list (Russian, Uzbek Latin and Cyrillic); unusual spellings may be missed."]);
+    }
+
+    private async Task<ToolOutput> WithoutDocumentsAsync(ToolArgs a, string from, string to, int? limit, string? cursor, CancellationToken ct)
+    {
+        var period = a.DatePeriod("from", from, "to", to);
+        var r = await counterparties.GetPaymentsWithoutDocumentsAsync(period, a.Page(limit, cursor), ct);
+        return ToolOutputs.Page(r, u => new
+        {
+            u.Inn,
+            Name = p.Untrusted(u.Name),
+            Amount = p.Money(u.Amount, u.Currency),
+            u.Count,
+            u.FirstDate,
+            u.LastDate,
+        }, [runner.Options.Notes.NotReconciliation]);
+    }
+
+    private async Task<ToolOutput> DuplicatesAsync(ToolArgs a, string from, string to, string? inn, int? limit, string? cursor, CancellationToken ct)
+    {
+        var period = a.DatePeriod("from", from, "to", to);
+        var i = a.OptionalInn("inn", inn);
+        var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => queries.GetPossibleDuplicatePaymentsAsync(period, i, pg, c), a.Page(limit, cursor),
+            runner.Options.MaxLimit, x => new ListSummary.Item(x.Currency, x.Amount), ct);
+        return ToolOutputs.Page(r, summary, x => new
+        {
+            x.PaymentId,
+            x.PostingDate,
+            x.EarlierPaymentId,
+            x.EarlierPostingDate,
+            x.PaymentDirection,
+            Amount = p.Money(x.Amount, x.Currency),
+            x.Inn,
+            CounterpartyName = p.Untrusted(x.CounterpartyName),
+            Purpose = p.Untrusted(x.Purpose),
+            EarlierPurpose = p.Untrusted(x.EarlierPurpose),
+            x.Confidence,
+            x.Reasons,
+            x.PaymentMatched,
+            x.EarlierPaymentMatched,
+        }, ["A possible double payment is a pattern in the data, not a confirmed error; the accountant checks it."]);
+    }
+
+    private async Task<ToolOutput> AccountMismatchesAsync(ToolArgs a, string from, string to, string? inn, int? limit, string? cursor, CancellationToken ct)
+    {
+        var period = a.DatePeriod("from", from, "to", to);
+        var i = a.OptionalInn("inn", inn);
+        var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => queries.GetAccountMismatchesAsync(period, i, pg, c), a.Page(limit, cursor),
+            runner.Options.MaxLimit, x => new ListSummary.Item(x.Currency, x.Amount), ct);
+        return ToolOutputs.Page(r, summary, x => new
+        {
+            x.MatchId,
+            x.Status,
+            x.Confidence,
+            x.Inn,
+            CounterpartyName = p.Untrusted(x.CounterpartyName),
+            x.PaymentId,
+            x.PostingDate,
+            Amount = p.Money(x.Amount, x.Currency),
+            PaymentAccount = p.Account(x.PaymentAccount),
+            x.DocumentId,
+            DocumentNumber = p.Code(x.DocumentNumber),
+            x.DocumentDate,
+            SellerAccount = p.Account(x.SellerAccount),
+        }, ["Only documents that carry sellerAccount can be checked; account numbers are compared by their digits."]);
+    }
+
+    private async Task<ToolOutput> DetailsAsync(ToolArgs a, string? match_id, CancellationToken ct)
+    {
+        var id = a.RequiredGuid("match_id", match_id);
+        var r = await queries.GetMatchDetailsAsync(id, ct);
+        if (r.Data is not { } d)
+            return new ToolOutput(null, 0, r.Freshness, Notes: ["No match with this match_id exists for the client (it may have been recalculated); call the list tool again."]);
+        return new ToolOutput(new
+        {
+            Match = Match(d.Match),
+            d.RunId,
+            d.RulesVersion,
+            d.RunFinishedAt,
+            DecidedByKeyId = d.DecidedByKey,
+        }, 1, r.Freshness);
+    }
 
     // ---- Shared ----
+
+    /// <summary>Whether the raw kind argument names this kind (before validation, to pick the notes of the answer).</summary>
+    private static bool IsKind(string? kind, string expected) => string.Equals(kind?.Trim(), expected, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Why a payment is unmatched, for the summary: the exclusion reason, else whether the counterparty has documents at all.</summary>
     private static string UnmatchedGroup(UnmatchedPayment u) =>
         u.ExcludedReason ?? (u.CounterpartyHasDocuments ? "no_matching_document" : "counterparty_has_no_documents");
 
-    private Task<CallToolResult> Documents(
-        string tool, string from, string to, string? inn, string? direction, int? limit, string? cursor,
-        Func<DocumentFilter, PageRequest?, CancellationToken, Task<AnalyticsResult<Page<ReconciledDocument>>>> query, CancellationToken cancellationToken) =>
-        runner.RunAsync(tool, Group, async (a, ct) =>
+    private async Task<ToolOutput> DocumentsAsync(
+        ToolArgs a, string from, string to, string? inn, string? direction, int? limit, string? cursor,
+        Func<DocumentFilter, PageRequest?, CancellationToken, Task<AnalyticsResult<Page<ReconciledDocument>>>> query, CancellationToken ct)
+    {
+        var period = a.DatePeriod("from", from, "to", to);
+        var i = a.OptionalInn("inn", inn);
+        var dir = a.OptionalEnum("direction", direction, ToolEnums.Owner);
+        var filter = new DocumentFilter(period, i, dir);
+        var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => query(filter, pg, c), a.Page(limit, cursor), runner.Options.MaxLimit,
+            d => new ListSummary.Item(d.Currency, d.Amount, d.RemainingAmount), ct);
+        return ToolOutputs.Page(r, summary, d => new
         {
-            var period = a.DatePeriod("from", from, "to", to);
-            var i = a.OptionalInn("inn", inn);
-            var dir = a.OptionalEnum("direction", direction, ToolEnums.Owner);
-            var filter = new DocumentFilter(period, i, dir);
-            var (r, summary) = await ListSummary.FirstPageAsync((pg, c) => query(filter, pg, c), a.Page(limit, cursor), runner.Options.MaxLimit,
-                d => new ListSummary.Item(d.Currency, d.Amount, d.RemainingAmount), ct);
-            return ToolOutputs.Page(r, summary, d => new
-            {
-                d.Id,
-                Number = p.Code(d.Number),
-                DocType = p.Code(d.DocType),
-                d.Status,
-                d.DocumentDirection,
-                d.ExpectedPaymentDirection,
-                d.DocumentDate,
-                d.Inn,
-                CounterpartyName = p.Untrusted(d.CounterpartyName),
-                ContractNumber = p.Code(d.ContractNumber),
-                Amount = p.Money(d.Amount, d.Currency),
-                Paid = p.Money(d.PaidAmount, d.Currency),
-                Remaining = p.Money(d.RemainingAmount, d.Currency),
-                d.LastPaymentDate,
-                PaymentState = d.State,
-                Matches = d.Matches.Select(m => new { m.MatchId, m.Type, m.Status, m.Confidence, m.Reasons, Allocated = p.Money(m.AllocatedAmount, d.Currency) }).ToList(),
-                NearestCandidate = Hint(d.NearestCandidate),
-            }, [ReconciliationNotes.Hints]);
-        }, cancellationToken);
-
-    private Task<CallToolResult> Matches(
-        string tool, string from, string to, string? inn, string? status, int? limit, string? cursor,
-        Func<DatePeriod, string?, MatchStatus?, PageRequest?, CancellationToken, Task<AnalyticsResult<Page<MatchSummary>>>> query, CancellationToken cancellationToken) =>
-        runner.RunAsync(tool, Group, async (a, ct) =>
-        {
-            var period = a.DatePeriod("from", from, "to", to);
-            var i = a.OptionalInn("inn", inn);
-            var s = a.OptionalEnum("status", status, ToolEnums.MatchStatus);
-            var r = await query(period, i, s, a.Page(limit, cursor), ct);
-            return ToolOutputs.Page(r, Match);
-        }, cancellationToken);
+            d.Id,
+            Number = p.Code(d.Number),
+            DocType = p.Code(d.DocType),
+            d.Status,
+            d.DocumentDirection,
+            d.ExpectedPaymentDirection,
+            d.DocumentDate,
+            d.Inn,
+            CounterpartyName = p.Untrusted(d.CounterpartyName),
+            ContractNumber = p.Code(d.ContractNumber),
+            Amount = p.Money(d.Amount, d.Currency),
+            Paid = p.Money(d.PaidAmount, d.Currency),
+            Remaining = p.Money(d.RemainingAmount, d.Currency),
+            d.LastPaymentDate,
+            PaymentState = d.State,
+            Matches = d.Matches.Select(m => new { m.MatchId, m.Type, m.Status, m.Confidence, m.Reasons, Allocated = p.Money(m.AllocatedAmount, d.Currency) }).ToList(),
+            NearestCandidate = Hint(d.NearestCandidate),
+        }, [ReconciliationNotes.Hints]);
+    }
 
     private object Match(MatchSummary m) => new
     {
@@ -500,39 +503,30 @@ internal static class ReconciliationNotes
         "nearest_candidate is a hint below the automatic threshold (Reconciliation:AutoMatchThreshold), not a match; ambiguous candidates are never matched automatically.";
 }
 
-/// <summary>confirm_match and reject_match: change only Synect's own reconciliation data (never a source); scope review.</summary>
+/// <summary>decide_match: changes only Synect's own reconciliation data (never a source); scope review.</summary>
 [McpServerToolType]
 public sealed class ReviewTools(ToolRunner runner, ReconciliationReviewService review, McpCaller caller, ReconciliationQueries queries)
 {
-    public const string ConfirmMatch = "confirm_match";
-    public const string RejectMatch = "reject_match";
+    public const string DecideMatch = "decide_match";
 
-    [McpServerTool(Name = ConfirmMatch, Title = "Confirm a match", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Confirms a match (by match_id) as decided by the accountant, with an optional comment: a proposed match, or a previously rejected one " +
-                 "(the decision can be changed). Changes only Synect's reconciliation data, never Didox, the bank or 1C. A confirmed match is never changed " +
-                 "or removed by recalculation; every decision is kept in the decision history. Requires the review scope; call it only when the user explicitly " +
-                 "asks to confirm this match. Examples: «Подтверди это сопоставление», «Да, этот платёж оплачивает счёт СФ-101», «Bu moslikni tasdiqla»." + Common)]
-    public Task<CallToolResult> Confirm(
-        [Description("match_id returned by a reconciliation tool.")] string match_id,
+    private static readonly IReadOnlyDictionary<string, bool> Decisions = new Dictionary<string, bool> { ["confirm"] = true, ["reject"] = false };
+
+    [McpServerTool(Name = DecideMatch, Title = "Confirm or reject a match", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Records the accountant's decision on a match (by match_id), with an optional comment: decision = confirm or reject. A proposed match can be " +
+                 "confirmed or rejected, and an earlier decision can be changed. Changes only Synect's reconciliation data, never Didox, the bank or 1C. " +
+                 "A confirmed match is never changed or removed by recalculation; rejected payment-document pairs are not proposed again while the match stays " +
+                 "rejected; every decision is kept in the decision history. Requires the review scope; call it only when the user explicitly asks to confirm " +
+                 "or reject this match. Examples: «Подтверди это сопоставление», «Да, этот платёж оплачивает счёт СФ-101» (confirm); " +
+                 "«Отклони это сопоставление, это другой платёж», «Я ошибся, отмени подтверждение» (reject)." + Common)]
+    public Task<CallToolResult> Decide(
+        [Description("confirm or reject.")] string decision,
+        [Description("match_id returned by a reconciliation answer.")] string match_id,
         [Description("Optional comment of the accountant (at most 1000 characters).")] string? comment = null,
         CancellationToken cancellationToken = default) =>
-        DecideAsync(ConfirmMatch, match_id, comment, confirm: true, cancellationToken);
-
-    [McpServerTool(Name = RejectMatch, Title = "Reject a match", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Rejects a match (by match_id), with an optional comment: a proposed match, or a previously confirmed one (the decision can be changed). " +
-                 "Changes only Synect's reconciliation data. The rejected payment-document pairs are not proposed again while the match stays rejected; " +
-                 "every decision is kept in the decision history. Requires the review scope; call it only when the user explicitly asks to reject this match. " +
-                 "Examples: «Отклони это сопоставление, это другой платёж», «Я ошибся, отмени подтверждение», «Bu moslikni rad et»." + Common)]
-    public Task<CallToolResult> Reject(
-        [Description("match_id returned by a reconciliation tool.")] string match_id,
-        [Description("Optional comment of the accountant (at most 1000 characters).")] string? comment = null,
-        CancellationToken cancellationToken = default) =>
-        DecideAsync(RejectMatch, match_id, comment, confirm: false, cancellationToken);
-
-    private Task<CallToolResult> DecideAsync(string tool, string matchId, string? comment, bool confirm, CancellationToken cancellationToken) =>
-        runner.RunAsync(tool, ToolGroup.Reconciliation, async (a, ct) =>
+        runner.RunAsync(DecideMatch, ToolGroup.Reconciliation, async (a, ct) =>
         {
-            var id = a.RequiredGuid("match_id", matchId);
+            var confirm = a.Enum("decision", decision, Decisions);
+            var id = a.RequiredGuid("match_id", match_id);
             var text = a.OptionalComment("comment", comment, ReconciliationMatch.MaxCommentLength);
             var result = confirm
                 ? await review.ConfirmAsync(id, caller.ApiKeyId, text, ct)
@@ -546,6 +540,7 @@ public sealed class ReviewTools(ToolRunner runner, ReconciliationReviewService r
             caller.AuditDetails = JsonSerializer.Serialize(new
             {
                 match_id = id,
+                decision = confirm ? "confirm" : "reject",
                 previous_status = result.PreviousStatus?.ToString(),
                 new_status = result.Status?.ToString(),
                 changed,

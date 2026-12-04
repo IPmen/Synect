@@ -46,9 +46,9 @@
 | 30 | 7-sonli shartnoma bo'yicha hujjatlar | uz-Latn | `search_documents` | `contract_number` = 7 |
 | 31 | НДС за октябрь по 404802601 | ru | `document_totals` | `kind` = vat, `organization`, `from`, `to` |
 | 32 | Oktabr uchun QQS qancha? | uz-Latn | `document_totals` | `kind` = vat, `from`, `to` |
-| 33 | Какие акты и ЭСФ не оплачены? | ru | `get_unpaid_documents` | `from`, `to` |
-| 34 | Тўланмаган ҳисоб-фактуралар | uz-Cyrl | `get_unpaid_documents` | `from`, `to` |
-| 35 | Какие поступления не сопоставлены с документами? | ru | `get_unmatched_payments` | `direction` = incoming |
+| 33 | Какие акты и ЭСФ не оплачены? | ru | `document_payment_status` | `kind` = unpaid, `from`, `to` |
+| 34 | Тўланмаган ҳисоб-фактуралар | uz-Cyrl | `document_payment_status` | `kind` = unpaid, `from`, `to` |
+| 35 | Какие поступления не сопоставлены с документами? | ru | `payment_issues` | `kind` = unmatched, `direction` = incoming |
 | 36 | Debitorlik qarzi qancha? | uz-Latn | `get_counterparty_balance_estimate` | `organization` |
 | 37 | Сколько нам должна Ромашка (дебиторка)? | ru | `find_counterparties`, затем `get_counterparty_balance_estimate` | `inn` из поиска |
 | 38 | Насколько свежие данные у 404802610? | ru | `get_data_freshness` | `organization` = 404802610 |

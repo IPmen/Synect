@@ -1,5 +1,5 @@
 {
-  "tool": "reject_match",
+  "tool": "decide_match",
   "status": "error",
   "organization": null,
   "error": {

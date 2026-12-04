@@ -31,7 +31,7 @@ public static class McpServiceCollection
         "DATA: money is {amount_minor, amount, currency}; amounts of different currencies are never added; account numbers are masked. " +
         "Every answer has period, data_freshness, notes, attention (new items), next_cursor and truncated. Draw no conclusions beyond the returned data. " +
         "When the user names a counterparty, call find_counterparties first and use the INN it returns. " +
-        "Reconciliation rows and comparisons with 1C are possible matches or discrepancies, never conclusions; the accountant decides (confirm_match / reject_match need the review scope). " +
+        "Reconciliation rows and comparisons with 1C are possible matches or discrepancies, never conclusions; the accountant decides (decide_match needs the review scope). " +
         "At the start of a conversation about the client's finances call get_attention_summary and briefly mention new critical or high items as possible discrepancies with their basis. ";
 
     public const string AnswerStandard =

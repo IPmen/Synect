@@ -67,7 +67,7 @@ public sealed class CounterpartyTools(ToolRunner runner, Presenter p, Counterpar
     [Description("Documents (Didox, counted statuses) and payments with one counterparty in a period and the open difference: " +
                  "receivable = our outgoing documents - their payments; payable = their documents - our payments, in the Didox currency (B3, B4). " +
                  "This compares totals by INN and does NOT match payments with documents; for paid / unpaid documents and a matched balance estimate use " +
-                 "get_paid_documents, get_unpaid_documents and get_counterparty_balance_estimate. " +
+                 "document_payment_status (kind paid / unpaid) and get_counterparty_balance_estimate. " +
                  "Examples: «Сколько нам должен ООО Альфа?», «Какой долг перед поставщиком 302000002?», «Сверка с контрагентом за год»." + InnHint + Common)]
     public Task<CallToolResult> GetCounterpartySummary(
         [Description("Counterparty INN: 9 or 14 digits.")] string inn,
@@ -164,31 +164,6 @@ public sealed class CounterpartyTools(ToolRunner runner, Presenter p, Counterpar
                 r.Data.LimitedByHistory,
                 Counterparties = page.Items.Select(c => new { c.Inn, Name = p.Untrusted(c.Name), c.FirstMonth, c.LastMonth }).ToList(),
             }, page.Items.Count, r.Freshness, page.NextCursor, Notes: notes);
-        }, cancellationToken);
-
-    [McpServerTool(Name = "get_payments_without_documents", Title = "Payments without documents", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Outgoing payments of a period to INNs that have no Didox document at all (counted statuses) (B8). " +
-                 "This checks whether documents exist for the INN, it does NOT match payments with documents; for payments not matched to any document use get_unmatched_payments. " +
-                 "Examples: «Каким контрагентам мы платили без документов?», «Платежи без счетов-фактур за октябрь»." + Common)]
-    public Task<CallToolResult> GetPaymentsWithoutDocuments(
-        [Description("Period start, yyyy-MM-dd. " + Dates)] string from,
-        [Description("Period end, yyyy-MM-dd.")] string to,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        runner.RunAsync("get_payments_without_documents", BankGroup | ToolGroup.Documents, async (a, ct) =>
-        {
-            var period = a.DatePeriod("from", from, "to", to);
-            var r = await analytics.GetPaymentsWithoutDocumentsAsync(period, a.Page(limit, cursor), ct);
-            return ToolOutputs.Page(r, u => new
-            {
-                u.Inn,
-                Name = p.Untrusted(u.Name),
-                Amount = p.Money(u.Amount, u.Currency),
-                u.Count,
-                u.FirstDate,
-                u.LastDate,
-            }, [runner.Options.Notes.NotReconciliation]);
         }, cancellationToken);
 
     [McpServerTool(Name = "get_counterparty_concentration", Title = "Counterparty concentration", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
