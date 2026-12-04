@@ -1,5 +1,5 @@
 {
-  "tool": "get_connections_overview",
+  "tool": "organizations_overview",
   "status": "ok",
   "organization": {
     "scope": "several",
@@ -8,6 +8,7 @@
   },
   "period": null,
   "request": {
+    "kind": "connections",
     "limit": 50
   },
   "data": {

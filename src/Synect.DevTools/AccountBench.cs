@@ -37,10 +37,10 @@ public static class AccountBench
             var half = string.Join(",", orgs.Take(25).Select(x => x.Tin));
             var cases = new (string Name, McpClient Client, string Tool, Dictionary<string, object?> Args)[]
             {
-                ("list_organizations", clientAll, "list_organizations", new()),
-                ($"get_portfolio_overview ({Math.Min(25, orgs.Count)} organizations)", clientAll, "get_portfolio_overview", new() { ["organizations"] = half, ["limit"] = 25 }),
-                ($"get_portfolio_overview ({orgs.Count} organizations)", clientAll, "get_portfolio_overview", new() { ["limit"] = 100 }),
-                ("get_connections_overview", clientAll, "get_connections_overview", new() { ["limit"] = 200 }),
+                ("organizations_overview (list)", clientAll, "organizations_overview", new() { ["kind"] = "list" }),
+                ($"organizations_overview ({Math.Min(25, orgs.Count)} organizations)", clientAll, "organizations_overview", new() { ["organizations"] = half, ["limit"] = 25 }),
+                ($"organizations_overview ({orgs.Count} organizations)", clientAll, "organizations_overview", new() { ["limit"] = 100 }),
+                ("organizations_overview (connections)", clientAll, "organizations_overview", new() { ["kind"] = "connections", ["limit"] = 200 }),
                 ("attention items organization=all", clientAll, "attention", new() { ["kind"] = "items", ["organization"] = "all" }),
                 ("bank_balances organization=<TIN>", clientAll, "bank_balances", new() { ["organization"] = first.Tin }),
                 ("bank_balances without organization (one-org key)", clientOne, "bank_balances", new()),

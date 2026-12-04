@@ -28,7 +28,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
     {
         Require();
         await using var a = await f.ClientAsync(f.KeyA);
-        var (body, raw) = await f.CallAsync(a, "list_organizations");
+        var (body, raw) = await f.CallAsync(a, "organizations_overview", new { kind = "list" });
         Assert.True(raw.IsError != true, body.GetRawText());
         Assert.Equal("several", body.GetProperty("organization").GetProperty("scope").GetString());
         var orgs = body.GetProperty("data").GetProperty("organizations").EnumerateArray().ToList();
@@ -38,7 +38,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         Assert.Equal(1, south.GetProperty("connections").GetProperty("total").GetInt32());
 
         await using var b = await f.ClientAsync(f.KeyB);
-        var (bBody, _) = await f.CallAsync(b, "list_organizations");
+        var (bBody, _) = await f.CallAsync(b, "organizations_overview", new { kind = "list" });
         var bOrgs = bBody.GetProperty("data").GetProperty("organizations").EnumerateArray().ToList();
         Assert.Equal("304444444", Assert.Single(bOrgs).GetProperty("organization").GetProperty("tin").GetString());
     }
@@ -173,7 +173,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
             var (gone, goneRaw) = await f.CallAsync(a, "get_data_freshness", new { organization = "305555555" });
             Assert.True(goneRaw.IsError);
             Assert.Equal("organization_not_found", Code(gone));
-            var (list, _) = await f.CallAsync(a, "list_organizations");
+            var (list, _) = await f.CallAsync(a, "organizations_overview", new { kind = "list" });
             Assert.DoesNotContain("305555555", list.GetRawText());
         }
     }
@@ -189,15 +189,15 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
             r => (r.GetGuid(0), r.GetGuid(1)));
         Assert.Contains((f.North.TenantId, f.AccountA), single);
 
-        await f.CallAsync(a, "get_portfolio_overview");
+        await f.CallAsync(a, "organizations_overview");
         var perOrganization = await f.QueryAdminAsync(
-            $"SELECT tenant_id, details->>'multi_organization' FROM tool_audit_log WHERE api_key_id = '{f.KeyA.Id}' AND tool = 'get_portfolio_overview'",
+            $"SELECT tenant_id, details->>'multi_organization' FROM tool_audit_log WHERE api_key_id = '{f.KeyA.Id}' AND tool = 'organizations_overview'",
             r => (r.GetGuid(0), r.GetString(1)));
         foreach (var tenant in new[] { f.Uzbek.TenantId, f.North.TenantId, f.South.TenantId })
             Assert.Contains((tenant, "true"), perOrganization);
         Assert.DoesNotContain(perOrganization, r => r.Item1 == f.Beta.TenantId);
         var accountRows = await f.QueryAdminAsync(
-            $"SELECT cardinality(tenant_ids) FROM account_tool_audit_log WHERE api_key_id = '{f.KeyA.Id}' AND tool = 'get_portfolio_overview'",
+            $"SELECT cardinality(tenant_ids) FROM account_tool_audit_log WHERE api_key_id = '{f.KeyA.Id}' AND tool = 'organizations_overview'",
             r => r.GetInt32(0));
         Assert.Contains(3, accountRows);
     }
@@ -233,7 +233,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
     {
         Require();
         await using var a = await f.ClientAsync(f.KeyA);
-        var (body, raw) = await f.CallAsync(a, "get_portfolio_overview", new { limit = 2 });
+        var (body, raw) = await f.CallAsync(a, "organizations_overview", new { limit = 2 });
         Assert.True(raw.IsError != true, body.GetRawText());
         var page1 = body.GetProperty("data").GetProperty("organizations").EnumerateArray().ToList();
         Assert.Equal(2, page1.Count);
@@ -250,16 +250,16 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         }
         var cursor = body.GetProperty("next_cursor").GetString();
         Assert.NotNull(cursor);
-        var (next, _) = await f.CallAsync(a, "get_portfolio_overview", new { limit = 2, cursor });
+        var (next, _) = await f.CallAsync(a, "organizations_overview", new { limit = 2, cursor });
         var page2 = next.GetProperty("data").GetProperty("organizations").EnumerateArray().ToList();
         Assert.Equal("302222222", Assert.Single(page2).GetProperty("organization").GetProperty("tin").GetString());
         Assert.Equal(JsonValueKind.Null, next.GetProperty("next_cursor").ValueKind);
 
         // A list of organizations (TIN and name), never one of another account.
-        var (some, _) = await f.CallAsync(a, "get_portfolio_overview", new { organizations = "302222222, O'zbek Qurilish" });
+        var (some, _) = await f.CallAsync(a, "organizations_overview", new { organizations = "302222222, O'zbek Qurilish" });
         Assert.Equal(["301111111", "302222222"], some.GetProperty("data").GetProperty("organizations").EnumerateArray()
             .Select(o => o.GetProperty("organization").GetProperty("tin").GetString()!).Order().ToList());
-        var (foreign, foreignRaw) = await f.CallAsync(a, "get_portfolio_overview", new { organizations = f.Beta.Tin });
+        var (foreign, foreignRaw) = await f.CallAsync(a, "organizations_overview", new { organizations = f.Beta.Tin });
         Assert.True(foreignRaw.IsError);
         Assert.Equal("invalid_argument", Code(foreign));
     }
@@ -284,9 +284,9 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         try
         {
             await using var a = await f.ClientAsync(f.KeyA);
-            var (all, _) = await f.CallAsync(a, "get_connections_overview");
+            var (all, _) = await f.CallAsync(a, "organizations_overview", new { kind = "connections" });
             Assert.Equal(3, all.GetProperty("data").GetProperty("total").GetInt32());
-            var (problems, raw) = await f.CallAsync(a, "get_connections_overview", new { only_needing_attention = true });
+            var (problems, raw) = await f.CallAsync(a, "organizations_overview", new { kind = "connections", only_needing_attention = true });
             Assert.True(raw.IsError != true, problems.GetRawText());
             var row = Assert.Single(problems.GetProperty("data").GetProperty("connections").EnumerateArray().ToList());
             Assert.Equal("302222222", row.GetProperty("organization").GetProperty("tin").GetString());
@@ -344,7 +344,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         // "all" is refused by tools that need one organization.
         var (refused, refusedRaw) = await f.CallAsync(a, "bank_balances", new { organization = "all" });
         Assert.True(refusedRaw.IsError);
-        Assert.Contains("get_portfolio_overview", refused.GetProperty("error").GetProperty("message").GetString());
+        Assert.Contains("organizations_overview", refused.GetProperty("error").GetProperty("message").GetString());
     }
 
     [Fact]
@@ -421,9 +421,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         Require();
         await using var a = await f.ClientAsync(f.KeyA);
         var tools = await a.ListToolsAsync();
-        Assert.Contains(tools, t => t.Name == "list_organizations");
-        Assert.Contains(tools, t => t.Name == "get_portfolio_overview");
-        Assert.Contains(tools, t => t.Name == "get_connections_overview");
+        Assert.Contains(tools, t => t.Name == "organizations_overview");
         foreach (var tool in tools)
         {
             var property = tool.JsonSchema.GetProperty("properties").GetProperty("organization");

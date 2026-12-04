@@ -14,15 +14,15 @@
 
 | # | Вопрос | Язык | Ожидаемый инструмент | Ключевые параметры |
 |---|---|---|---|---|
-| 1 | Какие организации у нас подключены? | ru | `list_organizations` | — |
-| 2 | Qaysi tashkilotlar ulangan? | uz-Latn | `list_organizations` | — |
-| 3 | Что по всем клиентам? У кого проблемы? | ru | `get_portfolio_overview` | — |
-| 4 | Barcha mijozlar bo'yicha holat qanday? | uz-Latn | `get_portfolio_overview` | — |
-| 5 | Барча мижозлар бўйича ҳолат қандай? | uz-Cyrl | `get_portfolio_overview` | — |
-| 6 | Покажи сводку по Ромашке и по 404802602 | ru | `get_portfolio_overview` | `organizations` = «Ромашка, 404802602» |
-| 7 | Какие подключения к банкам не работают? | ru | `get_connections_overview` | `only_needing_attention` = true |
-| 8 | Қайси уланишлар ишламаяпти? | uz-Cyrl | `get_connections_overview` | `only_needing_attention` = true |
-| 9 | Где мы ждём доступ от банка (заявление подано)? | ru | `get_connections_overview` | — (смотреть `onboarding_status`) |
+| 1 | Какие организации у нас подключены? | ru | `organizations_overview` | `kind` = list |
+| 2 | Qaysi tashkilotlar ulangan? | uz-Latn | `organizations_overview` | `kind` = list |
+| 3 | Что по всем клиентам? У кого проблемы? | ru | `organizations_overview` | — (kind = portfolio по умолчанию) |
+| 4 | Barcha mijozlar bo'yicha holat qanday? | uz-Latn | `organizations_overview` | — (kind = portfolio по умолчанию) |
+| 5 | Барча мижозлар бўйича ҳолат қандай? | uz-Cyrl | `organizations_overview` | — (kind = portfolio по умолчанию) |
+| 6 | Покажи сводку по Ромашке и по 404802602 | ru | `organizations_overview` | `organizations` = «Ромашка, 404802602» |
+| 7 | Какие подключения к банкам не работают? | ru | `organizations_overview` | `kind` = connections, `only_needing_attention` = true |
+| 8 | Қайси уланишлар ишламаяпти? | uz-Cyrl | `organizations_overview` | `kind` = connections, `only_needing_attention` = true |
+| 9 | Где мы ждём доступ от банка (заявление подано)? | ru | `organizations_overview` | `kind` = connections; (смотреть `onboarding_status`) |
 | 10 | Что требует внимания по всем клиентам? | ru | `attention` | `kind` = items, `organization` = all |
 | 11 | Nimalarga e'tibor berish kerak? (по 404802603) | mix | `attention` | `kind` = items, `organization` = 404802603 |
 | 12 | Есть что-то срочное по всем организациям? | ru | `attention` | `kind` = summary, `organization` = all |

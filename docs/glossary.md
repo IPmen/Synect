@@ -48,7 +48,7 @@
 | 39 | Бухгалтерская компания (аутсорсинг) | buxgalteriya kompaniyasi (autsorsing) | бухгалтерия компанияси | аккаунт |
 | 40 | Период, месяц, квартал | davr, oy, chorak | давр, ой, чорак | параметры `from`, `to` |
 | 41 | Предупреждение, требует внимания | ogohlantirish, e'tibor talab qiladi | огоҳлантириш, эътибор талаб қилади | `attention` (kind = items) |
-| 42 | Подключение (к банку, Didox) | ulanish | уланиш | `get_connections_overview` |
+| 42 | Подключение (к банку, Didox) | ulanish | уланиш | `organizations_overview` (kind = connections) |
 
 Сокращения правовых форм, которые нормализатор названий убирает при поиске: ООО / MChJ / МЧЖ (mas'uliyati cheklangan
 jamiyat), ИП / ЯТТ / YaTT (yakka tartibdagi tadbirkor), ЧП (xususiy korxona, ХК), АО / АЖ / AJ (aksiyadorlik jamiyati).

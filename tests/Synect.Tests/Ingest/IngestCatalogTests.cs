@@ -266,7 +266,7 @@ public class IngestCatalogTests(IngestFixture f) : IClassFixture<IngestFixture>
         Assert.Equal(IngestGroupFreshness.Fresh, Group(both, "accounting").State);
         Assert.Equal(IngestGroupFreshness.Stale, Group(both, "catalog").State);
 
-        // The portfolio rows (get_connections_overview) carry the same groups.
+        // The portfolio rows (organizations_overview, kind = connections) carry the same groups.
         var summary = await f.Host.InTenantAsync(org.TenantId, sp => sp.GetRequiredService<PortfolioQueries>().SummaryAsync(false, CancellationToken.None));
         var groups = summary.Data.Connections.Single(c => c.Kind == AdapterKind.Accounting1C).DataGroups!;
         Assert.Equal([("accounting", IngestGroupFreshness.Fresh), ("catalog", IngestGroupFreshness.Stale)], groups.Select(g => (g.Group, g.State)).ToList());

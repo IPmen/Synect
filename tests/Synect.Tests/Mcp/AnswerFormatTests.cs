@@ -23,7 +23,7 @@ public class AnswerFormatTests
                      ("counterparty", Synect.Mcp.Tools.CounterpartyTools.CounterpartyKinds), ("top_counterparties", Synect.Mcp.Tools.CounterpartyTools.TopKinds),
                      ("counterparty_changes", Synect.Mcp.Tools.CounterpartyTools.ChangeKinds),
                      ("get_1c_balances", Synect.Mcp.Tools.AccountingTools.BalanceKinds), ("compare_with_1c", Synect.Mcp.Tools.AccountingTools.CompareKinds),
-                     ("get_1c_goods", Synect.Mcp.Tools.CatalogTools.GoodsKinds), ("attention", Synect.Mcp.Tools.AttentionTools.Kinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
+                     ("get_1c_goods", Synect.Mcp.Tools.CatalogTools.GoodsKinds), ("attention", Synect.Mcp.Tools.AttentionTools.Kinds), ("organizations_overview", Synect.Mcp.Tools.PortfolioTools.Kinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
                      ("payment_issues", Synect.Mcp.Tools.ReconciliationTools.PaymentIssueKinds), ("matches", Synect.Mcp.Tools.ReconciliationTools.MatchKinds),
                  })
         {

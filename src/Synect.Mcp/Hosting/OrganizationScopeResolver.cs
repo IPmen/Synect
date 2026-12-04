@@ -58,7 +58,7 @@ public sealed class OrganizationScopeResolver(IApiKeyResolver keys, Organization
 
     public static OrganizationMode ModeOf(string tool) => tool switch
     {
-        PortfolioTools.ListOrganizations or PortfolioTools.GetPortfolioOverview or PortfolioTools.GetConnectionsOverview => OrganizationMode.Portfolio,
+        PortfolioTools.Overview => OrganizationMode.Portfolio,
         AttentionTools.Attention => OrganizationMode.AllowsAll,
         AttentionTools.UpdateItem => OrganizationMode.ItemLocator,
         _ => OrganizationMode.Single,
@@ -90,7 +90,7 @@ public sealed class OrganizationScopeResolver(IApiKeyResolver keys, Organization
                 ? new OrganizationResolution(available, null, available, null)
                 : Refuse(available, ToolErrorCodes.InvalidArgument,
                     "organization = \"all\" is accepted only by attention. For questions about all organizations call " +
-                    "get_portfolio_overview (or list_organizations, get_connections_overview); otherwise name one organization.", []);
+                    "organizations_overview; otherwise name one organization.", []);
 
         if (value is null)
         {
@@ -110,7 +110,7 @@ public sealed class OrganizationScopeResolver(IApiKeyResolver keys, Organization
                 "(name and TIN) to the user and ask which one they mean; then pass its TIN in 'organization'.", match.Candidates),
             _ => Refuse(available, ToolErrorCodes.OrganizationNotFound,
                 $"No organization available to this API key matches '{Echo(value)}'. The available organizations are in 'organizations'; " +
-                "ask the user to choose one of them (or call list_organizations).", available),
+                "ask the user to choose one of them (or call organizations_overview with kind = list).", available),
         };
     }
 

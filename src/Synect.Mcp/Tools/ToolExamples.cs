@@ -79,9 +79,8 @@ public static class ToolExamples
             "«Nimalarga e'tibor berish kerak?», «Muhim ogohlantirishlar ro'yxati», «Нималарга эътибор бериш керак?», «Қандай огоҳлантиришлар бор?» (items)",
         ["update_attention_item"] = "«Ko'rib chiqildi deb belgila», «Бир ҳафтадан кейин эслат»",
         // Portfolio
-        ["list_organizations"] = "«Qaysi tashkilotlar ulangan?», «Қайси ташкилотлар уланган?»",
-        ["get_portfolio_overview"] = "«Barcha mijozlar bo'yicha holat qanday?», «Барча мижозлар бўйича ҳолат қандай?»",
-        ["get_connections_overview"] = "«Qaysi ulanishlar ishlamayapti?», «Қайси уланишлар ишламаяпти?»",
+        ["organizations_overview"] = "«Barcha mijozlar bo'yicha holat qanday?», «Барча мижозлар бўйича ҳолат қандай?» (portfolio); " +
+            "«Qaysi tashkilotlar ulangan?», «Қайси ташкилотлар уланган?» (list); «Qaysi ulanishlar ishlamayapti?», «Қайси уланишлар ишламаяпти?» (connections)",
     };
 
     /// <summary>The sentence appended to a tool description, or empty when the tool has no examples yet.</summary>

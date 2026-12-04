@@ -1,5 +1,5 @@
 {
-  "tool": "get_portfolio_overview",
+  "tool": "organizations_overview",
   "status": "ok",
   "organization": {
     "scope": "several",
@@ -8,6 +8,7 @@
   },
   "period": null,
   "request": {
+    "kind": "portfolio",
     "limit": 25
   },
   "data": {

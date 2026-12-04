@@ -25,7 +25,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         "document_payment_status", "payment_issues", "matches", "get_payment_delay_stats",
         "decide_match",
         "attention", "update_attention_item",
-        "list_organizations", "get_portfolio_overview", "get_connections_overview",
+        "organizations_overview",
         // 1C (stage 8b).
         "get_1c_documents", "get_1c_balances", "compare_with_1c",
         // 1C catalog: stock and prices.
@@ -56,6 +56,8 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["get_1c_goods.summary"] = new { kind = "summary" },
         ["get_1c_goods.prices"] = new { kind = "prices" },
         ["attention.items"] = new { kind = "items" },
+        ["organizations_overview.list"] = new { kind = "list" },
+        ["organizations_overview.connections"] = new { kind = "connections" },
         ["document_totals.counts"] = new { kind = "counts", from = "2026-10-01", to = "2026-10-31" },
         ["document_payment_status.paid"] = new { kind = "paid", from = "2026-10-01", to = "2026-10-31" },
         ["document_payment_status.partial"] = new { kind = "partial", from = "2026-10-01", to = "2026-10-31" },
@@ -81,7 +83,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     }
 
     /// <summary>Tools over every organization of the key (stage 6.5).</summary>
-    public static readonly string[] PortfolioTools = ["list_organizations", "get_portfolio_overview", "get_connections_overview"];
+    public static readonly string[] PortfolioTools = ["organizations_overview"];
 
     /// <summary>Tools that change data (only Synect's own: the sync queue or the reconciliation decisions).</summary>
     public static readonly string[] WritingTools = ["request_data_refresh", "decide_match", "update_attention_item"];
@@ -110,9 +112,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["payment_issues"] = new { kind = "unmatched", from = "2026-10-01", to = "2026-10-31" },
         ["matches"] = new { kind = "multi_document", from = "2026-10-01", to = "2026-10-31" },
         ["get_payment_delay_stats"] = October,
-        ["list_organizations"] = new { },
-        ["get_portfolio_overview"] = new { },
-        ["get_connections_overview"] = new { },
+        ["organizations_overview"] = new { },
         ["decide_match"] = new { decision = "confirm", match_id = "00000000-0000-0000-0000-000000000001" },
         ["get_1c_documents"] = null,
         ["get_1c_balances"] = new { kind = "settlements" },

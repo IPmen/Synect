@@ -1,5 +1,5 @@
 {
-  "tool": "list_organizations",
+  "tool": "organizations_overview",
   "status": "ok",
   "organization": {
     "scope": "several",
@@ -7,7 +7,9 @@
     "note": "Each row carries its own organization."
   },
   "period": null,
-  "request": {},
+  "request": {
+    "kind": "list"
+  },
   "data": {
     "organizations": [
       {

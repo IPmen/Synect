@@ -143,9 +143,9 @@ public static class AnswerFormats
         ["update_attention_item"] = Text(),
 
         // Portfolio (all organizations of the key).
-        ["list_organizations"] = Table(),
-        ["get_portfolio_overview"] = Table(AnswerBasis.PossibleDiscrepancy),
-        ["get_connections_overview"] = Table(),
+        ["organizations_overview:list"] = Table(),
+        ["organizations_overview:portfolio"] = Table(AnswerBasis.PossibleDiscrepancy),
+        ["organizations_overview:connections"] = Table(),
 
         // 1C.
         ["get_1c_documents"] = Docs(),
