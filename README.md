@@ -169,32 +169,32 @@ details; `basis`: fact, estimate, possible_match, possible_discrepancy; `chart`;
 `AnswerFormats.ByTool`: how the model should show the answer under the Synect answer standard (server instructions,
 [docs/answer-standard.md](docs/answer-standard.md)); it never changes `data`. The first page of the issue and document lists
 also has a `summary` block (`ListSummary`: rows, totals per currency, `by_group`, over the whole list up to 2000 rows), and
-`get_vat_summary` returns `vat_difference_outgoing_minus_incoming`, so that the model never pages through a list to count
+`document_totals` (kind = vat) returns `vat_difference_outgoing_minus_incoming`, so that the model never pages through a list to count
 it or adds and subtracts amounts itself.
 Every tool description also carries the rules for the model: no advice to act (at most one line on what to check next), no
 conclusions beyond the returned data, follow `presentation`, always state `data_freshness` and `notes`, call
 `find_counterparties` first when a counterparty is named. The same rules
 for a Claude project are in [docs/model-instructions.md](docs/model-instructions.md) (reference text for clients). Tools
-that only compare documents and payments by INN (`get_payments_without_documents`, `get_counterparty_summary`,
+that only compare documents and payments by INN (`payment_issues` with kind = without_documents, `counterparty` with kind = summary,
 `find_counterparties`) say in `notes` that they check whether documents exist, not a matching of payments with documents.
 Every answer of a tool other than the attention tools also has an `attention` block (`new_items`, `new_critical`, `new_high`,
 `open_critical`, `tool`), and, when there are new items, the note "There are N new items that need attention; call
-get_attention_items" at most once per API key per `Attention:ReminderInterval` (30 min; in memory, per Api process).
+attention with kind = items" at most once per API key per `Attention:ReminderInterval` (30 min; in memory, per Api process).
 Errors are answers with `isError: true` and `error.code`: `invalid_argument`, `timeout`, `forbidden`, `rate_limited`,
 `internal_error`.
 
 | Group | Tools (analytics method) |
 |---|---|
 | Freshness | `get_data_freshness` |
-| Money | `get_account_balances` (A1, A2), `get_balance_history` (A4), `get_balance_stats` (A11), `get_cash_flow` (A3), `get_largest_transactions` (A5), `get_transactions_for_day` (A6), `find_idle_accounts` (A9), `check_balance_integrity` (A7, A10) |
-| Counterparties | `find_counterparties` (search by name or INN), `get_counterparty_payments` (B1), `get_top_counterparties` (B2), `get_counterparty_summary` (B3, B4), `compare_counterparty_periods` (B5), `get_counterparty_changes` (B6), `get_payments_without_documents` (B8), `get_counterparty_concentration` (B9) |
-| Documents | `get_documents_awaiting_our_signature` (V1), `get_documents_awaiting_partner_signature` (V2), `get_document_counts` (V3), `get_rejected_documents` (V4), `search_documents` (V5), `get_largest_documents` (V6), `get_vat_summary` (V7 with status breakdown) |
-| Reconciliation | `get_paid_documents` (G1), `get_unpaid_documents` (G2), `get_partially_paid_documents` (G3), `get_unmatched_payments` (G4, G5 with `direction = outgoing`), `get_signed_unpaid_acts` (G6), `get_multi_document_payments` (G7), `get_amount_differences` (G8), `get_payments_without_reference` (G9), `get_payment_delay_stats` (G10, E11), `get_account_mismatches` (G11), `get_possible_duplicate_payments` (G12), `get_counterparty_balance_estimate` (E3 with `inn`; without `inn` an extension of E3 to all counterparties), `get_match_details` |
-| Review | `confirm_match`, `reject_match` (scope `review`; change only Synect's reconciliation data) |
-| Attention | `get_attention_items`, `get_attention_summary`, `update_attention_item` (scope `review`; changes only Synect's attention list) |
+| Money | `bank_balances` (kind = current: A1, A2; history: A4; stats: A11; idle: A9), `get_cash_flow` (A3), `bank_operations` (kind = largest: A5; day: A6), `check_balance_integrity` (A7, A10) |
+| Counterparties | `find_counterparties` (search by name or INN), `counterparty` (kind = payments: B1; summary: B3, B4; balance_estimate: E3), `top_counterparties` (kind = top: B2; concentration: B9), `counterparty_changes` (kind = new / lost: B6; compare_periods: B5) |
+| Documents | `search_documents` (kind = search: V5; awaiting_our_signature: V1; awaiting_partner_signature: V2; rejected: V4; largest: V6), `document_totals` (kind = counts: V3; vat: V7 with status breakdown) |
+| Reconciliation | `document_payment_status` (kind = paid: G1; unpaid: G2; partial: G3; signed_unpaid_acts: G6), `payment_issues` (kind = unmatched: G4, G5 with `direction = outgoing`; without_reference: G9; account_mismatches: G11; duplicates: G12; without_documents: B8), `matches` (kind = multi_document: G7; amount_differences: G8; details), `get_payment_delay_stats` (G10, E11); the balance estimate (E3) is `counterparty` with kind = balance_estimate |
+| Review | `decide_match` with `decision` = confirm / reject (scope `review`; changes only Synect's reconciliation data) |
+| Attention | `attention` (kind = summary / items), `update_attention_item` (scope `review`; changes only Synect's attention list) |
 | Refresh | `request_data_refresh` (scope `sync_request`) |
-| 1C | `get_1c_documents`, `get_1c_payment_orders`, `get_1c_settlement_balances`, `get_1c_bank_account_balances`, `compare_bank_with_1c`, `compare_didox_with_1c`, `compare_bank_balances_with_1c`, `compare_counterparty_with_1c` (see "1C questions and comparison") |
-| 1C catalog | `get_1c_stock` (current stock per item and warehouse: search by name in any spelling, code, article or barcode; warehouse; in stock / out of stock / negative / at most N; price and value at the default price type), `get_1c_stock_summary` (per warehouse: positions, out of stock, negative, stock value), `get_1c_prices` (current prices of every price type; items without a price). Only current stock and prices: no sales or turnover |
+| 1C | `get_1c_documents` (kind = sales / purchase / payment_orders), `get_1c_balances` (kind = settlements / bank_accounts), `compare_with_1c` (kind = bank / didox / bank_balances / counterparty) (see "1C questions and comparison") |
+| 1C catalog | `get_1c_goods`: kind = stock (current stock per item and warehouse: search by name in any spelling, code, article or barcode; warehouse; in stock / out of stock / negative / at most N; price and value at the default price type), kind = summary (per warehouse: positions, out of stock, negative, stock value), kind = prices (current prices of every price type; items without a price). Only current stock and prices: no sales or turnover |
 
 Typical questions and the tool for each: [docs/demo-questions.md](docs/demo-questions.md).
 
@@ -258,7 +258,7 @@ scope `review`.
 Confirmed matches are subtracted before matching; payment-document pairs of a Rejected match are never proposed again.
 Proposed matches are recalculated: a match with the same signature (type, items, allocations) keeps its row and id, so
 `ReconcileAsync` is idempotent. Recalculations and decisions of one tenant are serialized with a PostgreSQL advisory lock.
-`confirm_match` / `reject_match` (scope `review`) store the latest decision, time, API key and optional comment on the
+`decide_match` (scope `review`) stores the latest decision, time, API key and optional comment on the
 match. Decisions are not irreversible: a Confirmed match can be rejected and a Rejected match confirmed. Every change
 (including the first decision) is appended to `reconciliation_match_decisions` (who = API key, when, previous and new
 status, comment), and the tool call is in `tool_audit_log` with `details` = match, previous and new status. After a change
@@ -374,7 +374,7 @@ a PostgreSQL advisory lock.
 
 **When the rules run** (`AttentionTrigger`, its own DI scope and transaction; a failed evaluation is logged and never fails
 the load): after a successful bank load (connection, bank and reconciliation rules), after a successful Didox load
-(connection, documents, reconciliation), after a failed load (connection rules), after `confirm_match` / `reject_match`
+(connection, documents, reconciliation), after a failed load (connection rules), after `decide_match`
 (reconciliation rules), and from the worker's queue tick every `Attention:PeriodicInterval` (1 h) per client (all rules:
 stale data, waiting documents, end of a snooze). Only on PostgreSQL (the rules use its SQL; the SQLite logic tests skip it).
 Each run evaluates the whole category it covers (not only the changed rows): this is what lets it resolve items whose
@@ -404,13 +404,13 @@ NeedsAttention and Disabled connections get no stale or incomplete item (the Cri
 off on purpose). Bank-amount rules carry `details.note` about the unconfirmed amount unit.
 
 **MCP** (common answer rules: freshness, notes, masked accounts, untrusted text wrapped):
-`get_attention_items` (filters `severity`, `category`, `status` as comma separated lists including `archived`, default `new,seen`; `limit`,
-`cursor`; sorted by severity, then the newest case), `get_attention_summary` (open = new + seen by severity and category,
+`attention` with kind = items (filters `severity`, `category`, `status` as comma separated lists including `archived`, default `new,seen`; `limit`,
+`cursor`; sorted by severity, then the newest case), kind = summary (open = new + seen by severity and category,
 new by severity, snoozed, dismissed, last evaluation time; a note when there are new critical or high items) and
 `update_attention_item` (scope `review`: `seen`, `snooze` with `until` = local date or `days` 1-90, `dismiss` with a
 required comment, `reopen`; resolved items cannot be changed). Every change is in `attention_item_events` (API key) and
 in `tool_audit_log` with `details` = item, action, previous and new status. Model instructions:
-[docs/model-instructions.md](docs/model-instructions.md) (call `get_attention_summary` at the start of a conversation about
+[docs/model-instructions.md](docs/model-instructions.md) (call `attention` with kind = summary at the start of a conversation about
 finances; findings are possible discrepancies with their basis, never conclusions about violations).
 
 **Golden set.** `AttentionGoldenSet` (fake adapters, real sync services, fixed clock) extends the reconciliation golden set
@@ -523,8 +523,8 @@ spellings, legal forms and apostrophes; one exact normalized match wins, otherwi
 - several similar names → `organization_ambiguous` with the candidates;
 - anything else → `organization_not_found`, the same answer for an organization of another account and one that does
   not exist (organizations outside the key's list are never looked at);
-- `organization = "all"` (also «все», «barchasi», «барчаси») is accepted by `get_attention_items` and
-  `get_attention_summary`; the portfolio tools read every organization by default; `update_attention_item` without
+- `organization = "all"` (also «все», «barchasi», «барчаси») is accepted by `attention` (both
+  kinds); `organizations_overview` reads every organization by default; `update_attention_item` without
   `organization` finds the organization that holds `item_id`.
 
 Every answer has an `organization` block (`organization_id`, `name` as untrusted text, `tin`), or `{scope: "several",
@@ -540,10 +540,10 @@ afterwards.
 
 | Tool | What |
 |---|---|
-| `list_organizations` | name, TIN, connections and their states, new attention items by severity |
-| `get_portfolio_overview` | per organization (all, or `organizations` = list of TINs / names): sources with freshness, new attention items by severity, unmatched payments of the last `Accounts:UnmatchedLookbackDays` (90) days, documents waiting for our signature; most important first (new critical items or a broken connection, then high ...); 25 organizations per page, at most 100 |
-| `get_connections_overview` | every source of every organization: status, reason, last successful load, completeness, onboarding mark; `only_needing_attention` |
-| `get_attention_items` / `get_attention_summary` | `organization = "all"`: merged list (same keyset order, ids unique) / counts per organization and totals |
+| `organizations_overview` kind = list | name, TIN, connections and their states, new attention items by severity |
+| `organizations_overview` kind = portfolio (default) | per organization (all, or `organizations` = list of TINs / names): sources with freshness, new attention items by severity, unmatched payments of the last `Accounts:UnmatchedLookbackDays` (90) days, documents waiting for our signature; most important first (new critical items or a broken connection, then high ...); 25 organizations per page, at most 100 |
+| `organizations_overview` kind = connections | every source of every organization: status, reason, last successful load, completeness, onboarding mark; `only_needing_attention` |
+| `attention` kind = items / summary | `organization = "all"`: merged list (same keyset order, ids unique) / counts per organization and totals |
 
 They read only ready data (connection states, `attention_items`, reconciliation match items, document statuses), one
 query set per organization.
@@ -582,13 +582,13 @@ PostgreSQL 18; second of two runs, the first was up to 1.5 times slower):
 
 | Tool | p50 ms | p95 ms | Target p95 |
 |---|---|---|---|
-| `list_organizations` | 72 | 79 | 500 |
-| `get_portfolio_overview`, 25 organizations | 57 | 61 | |
-| `get_portfolio_overview`, 50 organizations | 82 | 93 | 1000 |
-| `get_connections_overview` | 67 | 77 | |
-| `get_attention_items`, `organization = "all"` | 63 | 66 | |
-| `get_account_balances`, `organization` = TIN | 8 | 9 | without + 100 |
-| `get_account_balances` without `organization` (one-organization key) | 8 | 9 | |
+| `organizations_overview` (list) | 72 | 79 | 500 |
+| `organizations_overview`, 25 organizations | 57 | 61 | |
+| `organizations_overview`, 50 organizations | 82 | 93 | 1000 |
+| `organizations_overview` (connections) | 67 | 77 | |
+| `attention` (items), `organization = "all"` | 63 | 66 | |
+| `bank_balances`, `organization` = TIN | 8 | 9 | without + 100 |
+| `bank_balances` without `organization` (one-organization key) | 8 | 9 | |
 
 Language: [docs/glossary.md](docs/glossary.md) (about 40 accounting terms in Russian, Uzbek Latin and Cyrillic; a draft to
 be checked by native speakers), [docs/tool-selection-eval.md](docs/tool-selection-eval.md) (40 hypothetical questions with
@@ -646,7 +646,7 @@ strings of at most 64 characters. Every record table also has `is_deleted`, `mod
 queued (`request_data_refresh` answers `NotLoadable`). `last_successful_sync_at` is the time of the last package with at
 least one accepted or unchanged item; a `Disabled` connection refuses packages (`403 connection_disabled`).
 `ISourceFreshnessQuery` returns it with `StaleAfter` = the accounting threshold, `IsStale` and `DataGroups` (freshness of
-accounting and catalog data separately, see "1C catalog" below); `get_data_freshness` and `get_connections_overview` show
+accounting and catalog data separately, see "1C catalog" below); `get_data_freshness` and `organizations_overview` (kind = connections) show
 it (`stale`, `stale_after_hours`, `data_groups`). No attention rule covers 1C at this stage (the existing
 `connection.stale_data` skips it).
 
@@ -818,20 +818,20 @@ settlement, 46 000 rows in all), 0.14-0.15 s duplicates, 1.3-1.9 s unchanged.
 
 ## 1C questions and comparison with the bank and Didox (stage 8b)
 
-Eight read-only MCP tools over the data received from 1C (`Synect.Application/Accounting1C`, `Synect.Mcp/Tools/AccountingTools.cs`).
+Three read-only MCP tools over the data received from 1C (`Synect.Application/Accounting1C`, `Synect.Mcp/Tools/AccountingTools.cs`).
 Nothing is stored: every comparison is computed on request from `accounting_*`, `bank_transactions`, `edo_documents` and
 `bank_daily_balances`. They read only the Synect database, never 1C.
 
 | Tool | Question |
 |---|---|
-| `get_1c_documents` | Sales and purchase documents of 1C by period, kind, counterparty, state (`active`, `posted`, `unposted`, `deleted`, `all`), `without_esf`, number |
-| `get_1c_payment_orders` | Payment orders created in 1C and their bank status |
-| `get_1c_settlement_balances` | Receivables and payables by the accounting records (latest 1C export on or before a date), per counterparty and currency, with totals |
-| `get_1c_bank_account_balances` | Bank account balances as 1C shows them |
-| `compare_bank_with_1c` | Bank statement against 1C bank documents: `missing_in_1c`, `missing_in_bank`, `amount_differs`, `not_posted_in_1c` |
-| `compare_didox_with_1c` | Didox invoices and acts (counted statuses) against 1C documents: `missing_in_1c`, `missing_in_didox`, `amount_differs`, `not_posted_in_1c` |
-| `compare_bank_balances_with_1c` | Per account: balance by 1C against the bank's closing balance (`equal`, `differs`, `no_1c_balance`, `no_bank_data`) |
-| `compare_counterparty_with_1c` | One counterparty and period: documents (Didox against 1C) and payments (bank against 1C) per currency, differences, 1C settlement balance |
+| `get_1c_documents` kind = sales / purchase | Sales and purchase documents of 1C by period, kind, counterparty, state (`active`, `posted`, `unposted`, `deleted`, `all`), `without_esf`, number |
+| `get_1c_documents` kind = payment_orders | Payment orders created in 1C and their bank status |
+| `get_1c_balances` kind = settlements | Receivables and payables by the accounting records (latest 1C export on or before a date), per counterparty and currency, with totals |
+| `get_1c_balances` kind = bank_accounts | Bank account balances as 1C shows them |
+| `compare_with_1c` kind = bank | Bank statement against 1C bank documents: `missing_in_1c`, `missing_in_bank`, `amount_differs`, `not_posted_in_1c` |
+| `compare_with_1c` kind = didox | Didox invoices and acts (counted statuses) against 1C documents: `missing_in_1c`, `missing_in_didox`, `amount_differs`, `not_posted_in_1c` |
+| `compare_with_1c` kind = bank_balances | Per account: balance by 1C against the bank's closing balance (`equal`, `differs`, `no_1c_balance`, `no_bank_data`) |
+| `compare_with_1c` kind = counterparty | One counterparty and period: documents (Didox against 1C) and payments (bank against 1C) per currency, differences, 1C settlement balance |
 
 **Pairing rules** (`AccountingMatcher`, deterministic, each record in at most one pair, ties by date and id; **assumptions
 to check on real data**, `Accounting:*`):
@@ -855,19 +855,19 @@ contracts, bank accounts, payment orders and balances. An unchanged mirror compa
 
 | Planted | Expected |
 |---|---|
-| Receipt of 333 333.33 (p4) left out of 1C | `compare_bank_with_1c`: `missing_in_1c` |
+| Receipt of 333 333.33 (p4) left out of 1C | `compare_with_1c` (bank): `missing_in_1c` |
 | Receipt of 500 000 (p2) entered as 505 000 | `amount_differs`, +5 000.00 |
 | Receipt of 555 000 (p17) entered and not posted | `not_posted_in_1c` |
 | Payment of 150 000 only in 1C | `missing_in_bank` |
 | Payment entered a day later (p8b); cash receipt without an INN (p12) | found, not reported |
-| Invoice F-3 (d7c) left out of 1C | `compare_didox_with_1c`: `missing_in_1c` |
+| Invoice F-3 (d7c) left out of 1C | `compare_with_1c` (didox): `missing_in_1c` |
 | Invoice 47 (d9) entered as 110 000 instead of 100 000 | `amount_differs`, +10 000.00 |
 | Invoice H-20 (d16h) not posted | `not_posted_in_1c` |
 | Sales document H-99 only in 1C, without ESF | `missing_in_didox`; `get_1c_documents` with `without_esf` |
 | Documents without the Didox id in 1C (d2, d3, d15e); act without ESF data (d20) | found by number and INN / by amount, INN and date |
 | A document marked deleted in 1C | never compared; `get_1c_documents` with `state = deleted` |
-| USD account: 1C balance 1 000.00 higher | `compare_bank_balances_with_1c`: `differs` |
-| Payment order prepared and not sent | `get_1c_payment_orders` with `state = unposted` |
+| USD account: 1C balance 1 000.00 higher | `compare_with_1c` (bank_balances): `differs` |
+| Payment order prepared and not sent | `get_1c_documents` (payment_orders) with `state = unposted` |
 
 Pairs without a difference in October 2026: 20 of 23 payments, 21 of 24 documents. Tests ask the tools through the real
 MCP transport and pin these answers (`AccountingToolsTests`), and check that an unchanged mirror has no differences.
@@ -1051,7 +1051,7 @@ timeout, so a genuinely slow query still fails.
 | Key | Default | Notes |
 |---|---|---|
 | `Accounts:MaxParallelOrganizations` | `4` | Organizations processed at the same time by one multi-organization call (each in its own scope). |
-| `Accounts:UnmatchedLookbackDays` | `90` | Days of unmatched payments counted by `get_portfolio_overview`. |
+| `Accounts:UnmatchedLookbackDays` | `90` | Days of unmatched payments counted by `organizations_overview` (kind = portfolio). |
 | `Accounts:MinNameSimilarity` | `0.45` | Trigram similarity from which an organization name is a candidate. |
 | `Mcp:RateLimit:MaxConcurrentPerAccount` | `8` | Tool calls at the same time per account. |
 | `Adapters:KapitalBank:AmountUnit` | `Minor` | **Unconfirmed** whether Kapital Bank sends sum or tiyin. `Major` multiplies by 100. |
