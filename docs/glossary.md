@@ -28,8 +28,8 @@
 | 19 | Контрагент | kontragent | контрагент | `find_counterparties` |
 | 20 | Поставщик | yetkazib beruvchi | етказиб берувчи | исходящие платежи |
 | 21 | Покупатель, клиент | xaridor, mijoz | харидор, мижоз | входящие платежи |
-| 22 | Дебиторская задолженность | debitorlik qarzi | дебиторлик қарзи | `get_counterparty_balance_estimate` (оценка) |
-| 23 | Кредиторская задолженность | kreditorlik qarzi | кредиторлик қарзи | `get_counterparty_balance_estimate` (оценка) |
+| 22 | Дебиторская задолженность | debitorlik qarzi | дебиторлик қарзи | `counterparty` (kind = balance_estimate, оценка) |
+| 23 | Кредиторская задолженность | kreditorlik qarzi | кредиторлик қарзи | `counterparty` (kind = balance_estimate, оценка) |
 | 24 | Долг, задолженность | qarz, qarzdorlik | қарз, қарздорлик | оценка по данным банка и Didox |
 | 25 | Подпись (ЭЦП) | imzo (elektron raqamli imzo, ERI) | имзо (ЭРИ) | статусы документов |
 | 26 | Подписан | imzolangan | имзоланган | статус 3 |

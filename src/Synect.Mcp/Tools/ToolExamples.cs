@@ -34,12 +34,13 @@ public static class ToolExamples
             "«5-noyabrdagi operatsiyalar», «Кеча қандай тўловлар бўлди?» (day)",
         ["check_balance_integrity"] = "«Ko'chirmada qoldiqlar to'g'ri keladimi?», «Кўчирмада қолдиқлар тўғри келадими?»",
         // Counterparties
-        ["get_counterparty_payments"] = "«Romashka MChJga qancha to'ladik?», «Ромашка МЧЖга қанча тўладик?»",
-        ["get_top_counterparties"] = "«Eng katta mijozlarimiz kimlar?», «Eng ko'p to'lov qilgan kontragentlar», «Энг кўп тўлов қилган контрагентлар»",
-        ["get_counterparty_summary"] = "«Qurilish servis bilan hisob-kitob qanday?», «Қурилиш сервис билан ҳисоб-китоб қандай?»",
-        ["compare_counterparty_periods"] = "«Bu chorakda mijozlar bo'yicha o'tgan chorak bilan solishtir», «Бу чоракни ўтган чорак билан солиштир»",
-        ["get_counterparty_changes"] = "«Qaysi yangi kontragentlar paydo bo'ldi?», «Қайси контрагентлар йўқолди?»",
-        ["get_counterparty_concentration"] = "«Tushumning qancha qismi bitta mijozdan?», «Тушумнинг қанча қисми битта мижоздан?»",
+        ["counterparty"] = "«Romashka MChJga qancha to'ladik?», «Ромашка МЧЖга қанча тўладик?» (payments); «Qurilish servis bilan hisob-kitob qanday?», " +
+            "«Қурилиш сервис билан ҳисоб-китоб қандай?» (summary); «Debitorlik va kreditorlik qarzi qancha?», «Romashka MChJ bizga qancha qarz?», " +
+            "«Дебиторлик қарзи қанча?» (balance_estimate)",
+        ["top_counterparties"] = "«Eng katta mijozlarimiz kimlar?», «Eng ko'p to'lov qilgan kontragentlar», «Энг кўп тўлов қилган контрагентлар» (top); " +
+            "«Tushumning qancha qismi bitta mijozdan?», «Тушумнинг қанча қисми битта мижоздан?» (concentration)",
+        ["counterparty_changes"] = "«Qaysi yangi kontragentlar paydo bo'ldi?» (new); «Қайси контрагентлар йўқолди?» (lost); " +
+            "«Bu chorakda mijozlar bo'yicha o'tgan chorak bilan solishtir», «Бу чоракни ўтган чорак билан солиштир» (compare_periods)",
         ["find_counterparties"] = "«Romashka MChJ INN qanday?», «Ромашка МЧЖ ИНН қандай?»",
         // Documents
         ["search_documents"] = "«15-sonli hisob-fakturani top», «15-сонли ҳисоб-фактурани топ» (search); «Qaysi hujjatlar imzomizni kutmoqda?», " +
@@ -55,7 +56,6 @@ public static class ToolExamples
         ["matches"] = "«Bir nechta hisob-faktura uchun bitta to'lov» (multi_document); «Суммаси фарқ қиладиган тўловлар» (amount_differences); " +
             "«Bu moslik nima asosida?», «Бу мослик қайси сабабларга асосланган?» (details)",
         ["get_payment_delay_stats"] = "«Mijozlar o'rtacha necha kunda to'laydi?», «Мижозлар ўртача неча кунда тўлайди?»",
-        ["get_counterparty_balance_estimate"] = "«Debitorlik va kreditorlik qarzi qancha?», «Romashka MChJ bizga qancha qarz?», «Дебиторлик қарзи қанча?»",
         ["decide_match"] = "«Bu moslikni tasdiqla», «Бу мосликни тасдиқла» (confirm); «Bu moslik noto'g'ri, rad et», «Бу мослик нотўғри, рад эт» (reject)",
         // 1C
         ["get_1c_documents"] = "«1C da qaysi hujjatlar o'tkazilmagan?», «1С да қайси ҳужжатлар ўтказилмаган?»",

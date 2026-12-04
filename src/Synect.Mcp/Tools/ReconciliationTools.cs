@@ -27,12 +27,12 @@ internal static class ReconciliationText
 }
 
 /// <summary>
-/// Block G, E3 and E11: the stored reconciliation of bank payments with Didox documents. Read only. Merged tools:
+/// Block G and E11: the stored reconciliation of bank payments with Didox documents. Read only. Merged tools:
 /// document_payment_status (paid / unpaid / partial / signed unpaid acts), payment_issues (payments that may need a check)
 /// and matches (multi-document, amount differences, one match in detail).
 /// </summary>
 [McpServerToolType]
-public sealed class ReconciliationTools(ToolRunner runner, Presenter p, ReconciliationQueries queries, CounterpartyAnalytics counterparties, TimeProvider time)
+public sealed class ReconciliationTools(ToolRunner runner, Presenter p, ReconciliationQueries queries, CounterpartyAnalytics counterparties)
 {
     private const ToolGroup Group = ToolGroup.Bank | ToolGroup.Documents | ToolGroup.Reconciliation;
 
@@ -225,43 +225,6 @@ public sealed class ReconciliationTools(ToolRunner runner, Presenter p, Reconcil
                 "overall covers every counterparty of the filter (not only this page): average_days weighs every payment-document link, " +
                 "average_of_counterparties weighs every counterparty equally.",
             ]);
-        }, cancellationToken);
-
-    [McpServerTool(Name = "get_counterparty_balance_estimate", Title = "Counterparty balance estimate", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("ESTIMATE of what a counterparty owes us and what we owe it without 1C (E3): documents (paid types, counted statuses, UZS) up to as_of minus the payments matched to them; " +
-                 "receivable = our outgoing documents - matched incoming payments, payable = incoming documents - matched outgoing payments; also unmatched payment totals and " +
-                 "the number of unpaid and partially paid documents. With inn: one counterparty (E3). Without inn: every counterparty with documents, by INN " +
-                 "(an extension of E3 to all counterparties, not E11; for how fast clients pay use get_payment_delay_stats). " +
-                 "Examples: «Сколько нам должна Альфа по документам и оплатам?», «Какой примерный долг перед поставщиками?», «Kontragent bo'yicha qarzdorlik qancha?»." +
-                 ReconciliationText.Matching + InnHint + Common)]
-    public Task<CallToolResult> GetCounterpartyBalanceEstimate(
-        [Description(ReconciliationText.OptionalInn + " Without it: all counterparties with documents.")] string? inn = null,
-        [Description("Optional date (yyyy-MM-dd, default today): documents and payments up to this date.")] string? as_of = null,
-        [Description(Limit)] int? limit = null,
-        [Description(CursorText)] string? cursor = null,
-        CancellationToken cancellationToken = default) =>
-        runner.RunAsync("get_counterparty_balance_estimate", Group, async (a, ct) =>
-        {
-            var i = a.OptionalInn("inn", inn);
-            var date = a.OptionalDate("as_of", as_of) ?? Today();
-            a.SetPeriodEcho(new { AsOf = date });
-            var r = await queries.GetBalanceEstimatesAsync(i, date, a.Page(limit, cursor), ct);
-            return ToolOutputs.Page(r, x => new
-            {
-                x.Inn,
-                CounterpartyName = p.Untrusted(x.CounterpartyName),
-                x.AsOf,
-                OutgoingDocuments = p.Money(x.OutgoingDocuments, x.Currency),
-                MatchedIncomingPayments = p.Money(x.MatchedIncomingPayments, x.Currency),
-                ReceivableEstimate = p.Money(x.Receivable, x.Currency),
-                IncomingDocuments = p.Money(x.IncomingDocuments, x.Currency),
-                MatchedOutgoingPayments = p.Money(x.MatchedOutgoingPayments, x.Currency),
-                PayableEstimate = p.Money(x.Payable, x.Currency),
-                UnmatchedIncomingPayments = p.Money(x.UnmatchedIncomingPayments, x.Currency),
-                UnmatchedOutgoingPayments = p.Money(x.UnmatchedOutgoingPayments, x.Currency),
-                x.UnpaidDocuments,
-                x.PartiallyPaidDocuments,
-            }, ["This is an ESTIMATE from bank and Didox data, not the accounting debt (Это оценка по данным банка и Didox, а не бухгалтерский долг): no 1C, no opening balances, unmatched payments are not netted."]);
         }, cancellationToken);
 
     // ---- Kinds of payment_issues ----
@@ -494,7 +457,6 @@ public sealed class ReconciliationTools(ToolRunner runner, Presenter p, Reconcil
         Amount = h.Amount is { } amount && h.Currency is { } c ? p.Money(amount, c) : null,
     };
 
-    private DateOnly Today() => DateOnly.FromDateTime(time.GetUtcNow().ToOffset(TimeSpan.FromHours(5)).DateTime);
 }
 
 internal static class ReconciliationNotes

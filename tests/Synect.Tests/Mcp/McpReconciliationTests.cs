@@ -21,7 +21,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
     [
         "document_payment_status.paid", "document_payment_status.unpaid", "document_payment_status.partial", "document_payment_status.signed_unpaid_acts",
         "payment_issues.unmatched", "payment_issues.without_reference", "payment_issues.duplicates", "payment_issues.account_mismatches",
-        "matches.multi_document", "matches.amount_differences", "get_payment_delay_stats", "get_counterparty_balance_estimate",
+        "matches.multi_document", "matches.amount_differences", "get_payment_delay_stats", "counterparty.balance_estimate",
     ];
 
     private void RequirePostgres() => Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
@@ -38,7 +38,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         foreach (var item in ReconciliationTools)
         {
             var tool = item.Split('.')[0];
-            object args = tool == "get_counterparty_balance_estimate" ? new { as_of = "2026-10-31" }
+            object args = item == "counterparty.balance_estimate" ? new { kind = "balance_estimate", as_of = "2026-10-31" }
                 : item.Contains('.') ? new { kind = item.Split('.')[1], from = "2026-10-01", to = "2026-10-31" } : October;
             var (body, raw) = await McpFixture.CallAsync(client, tool, args);
             Assert.True(raw.IsError != true, $"{item}: {body}");
@@ -157,7 +157,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyG);
-        var (body, _) = await McpFixture.CallAsync(client, "get_counterparty_balance_estimate", new { inn = C, as_of = "2026-10-31" });
+        var (body, _) = await McpFixture.CallAsync(client, "counterparty", new { kind = "balance_estimate", inn = C, as_of = "2026-10-31" });
         var c = Assert.Single(Rows(body));
         // C documents: 45 (750 000), 46 (333 333.33), 47 (100 000); payments matched: 750 000 + 333 333.33 + 100 000 (overpayment allocated to the document).
         Assert.Equal(1_183_333_33, c.GetProperty("outgoing_documents").GetProperty("amount_minor").GetInt64());
@@ -165,7 +165,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.Equal(20_000_00, c.GetProperty("unmatched_incoming_payments").GetProperty("amount_minor").GetInt64()); // the overpaid part
         Assert.Contains(Notes(body), n => n.Contains("ESTIMATE") && n.Contains("не бухгалтерский долг"));
 
-        var (all, _) = await McpFixture.CallAsync(client, "get_counterparty_balance_estimate", new { as_of = "2026-10-31" });
+        var (all, _) = await McpFixture.CallAsync(client, "counterparty", new { kind = "balance_estimate", as_of = "2026-10-31" });
         Assert.Contains(Rows(all), r => r.GetProperty("inn").GetString() == H
                                         && r.GetProperty("receivable_estimate").GetProperty("amount_minor").GetInt64() == 2_109_000_00);
     }
@@ -275,7 +275,7 @@ public class McpReconciliationTests(McpFixture f) : IClassFixture<McpFixture>
         foreach (var (tool, args) in new (string, object)[]
                  {
                      ("payment_issues", new { kind = "without_documents", from = "2026-10-01", to = "2026-10-31" }),
-                     ("get_counterparty_summary", new { inn = Synect.Tests.Analytics.AnalyticsFixture.Alpha, from = "2026-09-01", to = "2026-10-31" }),
+                     ("counterparty", new { kind = "summary", inn = Synect.Tests.Analytics.AnalyticsFixture.Alpha, from = "2026-09-01", to = "2026-10-31" }),
                  })
         {
             var (body, _) = await McpFixture.CallAsync(client, tool, args);

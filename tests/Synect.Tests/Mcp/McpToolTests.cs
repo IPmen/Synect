@@ -19,11 +19,10 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     [
         "get_data_freshness",
         "bank_balances", "bank_operations", "get_cash_flow", "check_balance_integrity",
-        "find_counterparties", "get_counterparty_payments", "get_top_counterparties", "get_counterparty_summary", "compare_counterparty_periods",
-        "get_counterparty_changes", "get_counterparty_concentration",
+        "find_counterparties", "counterparty", "top_counterparties", "counterparty_changes",
         "search_documents", "document_totals",
         "request_data_refresh",
-        "document_payment_status", "payment_issues", "matches", "get_payment_delay_stats", "get_counterparty_balance_estimate",
+        "document_payment_status", "payment_issues", "matches", "get_payment_delay_stats",
         "decide_match",
         "get_attention_items", "get_attention_summary", "update_attention_item",
         "list_organizations", "get_portfolio_overview", "get_connections_overview",
@@ -45,6 +44,11 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["bank_balances.stats"] = new { kind = "stats", from = "2026-10-01", to = "2026-10-31" },
         ["bank_balances.idle"] = new { kind = "idle", days = 30 },
         ["bank_operations.day"] = new { kind = "day", date = "2026-10-01" },
+        ["counterparty.summary"] = new { kind = "summary", inn = Alpha, from = "2026-09-01", to = "2026-10-31" },
+        ["counterparty.balance_estimate"] = new { kind = "balance_estimate", inn = Alpha },
+        ["top_counterparties.concentration"] = new { kind = "concentration", from = "2026-10-01", to = "2026-10-31", direction = "incoming" },
+        ["counterparty_changes.lost"] = new { kind = "lost", from = "2026-10-01", to = "2026-10-31" },
+        ["counterparty_changes.compare_periods"] = new { kind = "compare_periods", from_a = "2026-09-01", to_a = "2026-09-30", from_b = "2026-10-01", to_b = "2026-10-31" },
         ["document_totals.counts"] = new { kind = "counts", from = "2026-10-01", to = "2026-10-31" },
         ["document_payment_status.paid"] = new { kind = "paid", from = "2026-10-01", to = "2026-10-31" },
         ["document_payment_status.partial"] = new { kind = "partial", from = "2026-10-01", to = "2026-10-31" },
@@ -89,12 +93,9 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["bank_operations"] = new { kind = "largest", from = "2026-10-01", to = "2026-10-31" },
         ["check_balance_integrity"] = new { from = "2025-01-01", to = "2026-10-31" },
         ["find_counterparties"] = new { query = "Alpha" },
-        ["get_counterparty_payments"] = new { inn = Alpha, from = "2026-10-01", to = "2026-10-31" },
-        ["get_top_counterparties"] = new { from = "2026-10-01", to = "2026-10-31", direction = "incoming" },
-        ["get_counterparty_summary"] = new { inn = Alpha, from = "2026-09-01", to = "2026-10-31" },
-        ["compare_counterparty_periods"] = new { from_a = "2026-09-01", to_a = "2026-09-30", from_b = "2026-10-01", to_b = "2026-10-31" },
-        ["get_counterparty_changes"] = new { from = "2026-10-01", to = "2026-10-31", kind = "new" },
-        ["get_counterparty_concentration"] = new { from = "2026-10-01", to = "2026-10-31", direction = "incoming" },
+        ["counterparty"] = new { kind = "payments", inn = Alpha, from = "2026-10-01", to = "2026-10-31" },
+        ["top_counterparties"] = new { from = "2026-10-01", to = "2026-10-31", direction = "incoming" },
+        ["counterparty_changes"] = new { from = "2026-10-01", to = "2026-10-31", kind = "new" },
         ["search_documents"] = new { inn = Alpha },
         ["document_totals"] = new { kind = "vat", from = "2026-10-01", to = "2026-10-31" },
         ["request_data_refresh"] = new { source = "all" },
@@ -102,7 +103,6 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["payment_issues"] = new { kind = "unmatched", from = "2026-10-01", to = "2026-10-31" },
         ["matches"] = new { kind = "multi_document", from = "2026-10-01", to = "2026-10-31" },
         ["get_payment_delay_stats"] = October,
-        ["get_counterparty_balance_estimate"] = new { inn = Alpha },
         ["list_organizations"] = new { },
         ["get_portfolio_overview"] = new { },
         ["get_connections_overview"] = new { },
@@ -227,7 +227,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.Equal(1_000, buckets.Single(b => b.GetProperty("incoming").GetProperty("currency").GetString() == "USD")
             .GetProperty("incoming").GetProperty("amount_minor").GetInt64());
 
-        var (pay, _) = await McpFixture.CallAsync(client, "get_counterparty_payments", new { inn = Alpha, from = "2026-10-01", to = "2026-10-31" });
+        var (pay, _) = await McpFixture.CallAsync(client, "counterparty", new { kind = "payments", inn = Alpha, from = "2026-10-01", to = "2026-10-31" });
         var totals = pay.GetProperty("data").GetProperty("totals_by_currency").EnumerateArray().ToList();
         Assert.Equal(["UZS", "USD"], totals.Select(t => t.GetProperty("currency").GetString()).Order(StringComparer.Ordinal).Reverse());
         Assert.Equal(155_000, totals.Single(t => t.GetProperty("currency").GetString() == "UZS")
@@ -310,7 +310,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     [InlineData("get_cash_flow", """{"from":"2020-01-01","to":"2026-10-31"}""", "maximum is 1827 days")]
     [InlineData("get_cash_flow", """{"from":"2026-10-31","to":"2026-10-01"}""", "is before")]
     [InlineData("get_cash_flow", """{"from":"2026-10-01","to":"2026-10-31","granularity":"year"}""", "must be one of: day, week, month")]
-    [InlineData("get_counterparty_payments", """{"inn":"12345","from":"2026-10-01","to":"2026-10-31"}""", "9 digits")]
+    [InlineData("counterparty", """{"kind":"payments","inn":"12345","from":"2026-10-01","to":"2026-10-31"}""", "9 digits")]
     [InlineData("bank_operations", """{"kind":"largest","from":"2026-10-01","to":"2026-10-31","limit":500}""", "between 1 and 200")]
     [InlineData("bank_operations", """{"kind":"largest","from":"2026-10-01","to":"2026-10-31","cursor":"not a cursor!"}""", "next_cursor")]
     [InlineData("bank_balances", """{"kind":"history","from":"2026-10-01","to":"2026-10-31","account_id":"abc"}""", "UUID")]
@@ -320,6 +320,9 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     [InlineData("document_totals", """{"kind":"vat","from":"2026-10-01","to":"2026-10-31","limit":5}""", "'limit' does not apply to kind = vat")]
     [InlineData("bank_balances", """{"from":"2026-10-01","to":"2026-10-31"}""", "'from', 'to' do not apply to kind = current")]
     [InlineData("bank_operations", """{"kind":"day","date":"2026-10-01","direction":"incoming"}""", "'direction' does not apply to kind = day")]
+    [InlineData("counterparty", """{"kind":"summary","inn":"301000001","from":"2026-10-01","to":"2026-10-31","as_of":"2026-10-31"}""", "'as_of' does not apply to kind = summary")]
+    [InlineData("counterparty_changes", """{"kind":"new","from":"2026-10-01","to":"2026-10-31","inn":"301000001"}""", "'inn' does not apply to kind = new")]
+    [InlineData("top_counterparties", """{"kind":"concentration","from":"2026-10-01","to":"2026-10-31","direction":"incoming","top":3}""", "'top' does not apply to kind = concentration")]
     [InlineData("payment_issues", """{"kind":"without_documents","from":"2026-10-01","to":"2026-10-31","inn":"301000001"}""", "'inn' does not apply to kind = without_documents")]
     [InlineData("payment_issues", """{"kind":"duplicates","from":"2026-10-01","to":"2026-10-31","without_inn":"only"}""", "'without_inn' does not apply to kind = duplicates")]
     [InlineData("matches", """{"kind":"details","match_id":"00000000-0000-0000-0000-000000000001","inn":"301000001"}""", "'inn' does not apply to kind = details")]
@@ -371,7 +374,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         var account = Assert.Single(balances.GetProperty("data").GetProperty("accounts").EnumerateArray());
         Assert.Equal(10_000, account.GetProperty("balance").GetProperty("amount_minor").GetInt64());
 
-        var (payments, _) = await McpFixture.CallAsync(client, "get_counterparty_payments", new { inn = Alpha, from = "2026-10-01", to = "2026-10-31" });
+        var (payments, _) = await McpFixture.CallAsync(client, "counterparty", new { kind = "payments", inn = Alpha, from = "2026-10-01", to = "2026-10-31" });
         var total = Assert.Single(payments.GetProperty("data").GetProperty("totals_by_currency").EnumerateArray());
         Assert.Equal(9_999, total.GetProperty("totals").GetProperty("incoming").GetProperty("amount_minor").GetInt64());
 
@@ -582,7 +585,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.Equal(0, body.GetProperty("data").GetProperty("candidates").GetArrayLength()); // Gamma exists only in tenant A
 
         var tools = await b.ListToolsAsync();
-        foreach (var name in new[] { "get_counterparty_payments", "get_counterparty_summary", "compare_counterparty_periods", "search_documents" })
+        foreach (var name in new[] { "counterparty", "counterparty_changes", "search_documents" })
             Assert.Contains("call find_counterparties first; never guess an INN", tools.Single(t => t.Name == name).Description);
         var findDescription = tools.Single(t => t.Name == "find_counterparties").Description;
         foreach (var example in new[] { "Рассвет", "Rassvet", "ООО Ромашка", "Romashka MChJ", "Қурилиш сервис ЯТТ", "Romashka MChJ bilan hisob-kitob qancha?" })

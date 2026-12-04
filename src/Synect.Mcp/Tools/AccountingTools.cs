@@ -150,7 +150,7 @@ public sealed class AccountingTools(ToolRunner runner, Presenter p, AccountingQu
     [McpServerTool(Name = "get_1c_settlement_balances", Title = "Receivables and payables by 1C", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Receivables and payables (дебиторская и кредиторская задолженность) by the accounting records of 1C: settlement balances per counterparty " +
                  "and currency from the latest 1C export on or before the date, largest first, with totals per currency. net > 0: the counterparty owes us " +
-                 "(receivable); net < 0: we owe (payable). This is the accounting debt of 1C, unlike get_counterparty_balance_estimate (an estimate from Didox " +
+                 "(receivable); net < 0: we owe (payable). This is the accounting debt of 1C, unlike counterparty with kind = balance_estimate (an estimate from Didox " +
                  "and bank data). Examples: «Какая дебиторка по 1С?», «Кому мы должны по данным учёта?», «Сколько нам должен контрагент по 1С?», " +
                  "«Кредиторская задолженность на конец октября»." + AccountingText.About + InnHint + Common)]
     public Task<CallToolResult> GetSettlementBalances(

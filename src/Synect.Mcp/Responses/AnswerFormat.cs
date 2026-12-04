@@ -102,12 +102,13 @@ public static class AnswerFormats
 
         // Counterparties.
         ["find_counterparties"] = Text(),
-        ["get_counterparty_payments"] = Kpi(),
-        ["get_top_counterparties"] = Chart(ChartKind.Bar) with { Hint = "One row per counterparty: name, amount, payments; a currency per table only when both currencies have rows." },
-        ["get_counterparty_summary"] = Kpi(),
-        ["compare_counterparty_periods"] = Compare(),
-        ["get_counterparty_changes"] = Table(),
-        ["get_counterparty_concentration"] = Chart(ChartKind.Bar),
+        ["counterparty:payments"] = Kpi(),
+        ["top_counterparties:top"] = Chart(ChartKind.Bar) with { Hint = "One row per counterparty: name, amount, payments; a currency per table only when both currencies have rows." },
+        ["counterparty:summary"] = Kpi(),
+        ["counterparty_changes:compare_periods"] = Compare(),
+        ["counterparty_changes:new"] = Table(),
+        ["counterparty_changes:lost"] = Table(),
+        ["top_counterparties:concentration"] = Chart(ChartKind.Bar),
 
         // Didox documents.
         // A merged tool has one presentation per kind: "tool:kind" (ToolOutput.FormatKey).
@@ -133,7 +134,7 @@ public static class AnswerFormats
         ["matches:amount_differences"] = Issues(),
         ["matches:details"] = new(AnswerView.Details, AnswerBasis.PossibleMatch),
         ["get_payment_delay_stats"] = Kpi(AnswerBasis.Estimate),
-        ["get_counterparty_balance_estimate"] = Kpi(AnswerBasis.Estimate),
+        ["counterparty:balance_estimate"] = Kpi(AnswerBasis.Estimate),
         ["decide_match"] = Text(),
 
         // Attention.

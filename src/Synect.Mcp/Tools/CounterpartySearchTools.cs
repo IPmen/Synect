@@ -45,7 +45,7 @@ public sealed class CounterpartySearchTools(ToolRunner runner, Presenter p, Coun
             var notes = new List<string>
             {
                 s.PaymentsWithoutInn > 0
-                    ? $"{s.PaymentsWithoutInn} bank payments in the period have no counterparty INN; name search never finds them. Look for them with bank_operations (kind largest or day; counterparty_name), or get_top_counterparties (without_inn)."
+                    ? $"{s.PaymentsWithoutInn} bank payments in the period have no counterparty INN; name search never finds them. Look for them with bank_operations (kind largest or day; counterparty_name), or top_counterparties (without_inn)."
                     : "There are no bank payments without a counterparty INN in the period.",
                 best is not null
                     ? $"best_match {best} is clearly ahead of the other candidates; still confirm with the user if the name could mean someone else."

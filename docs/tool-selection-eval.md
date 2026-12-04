@@ -35,10 +35,10 @@
 | 19 | Oktabrda tushum va chiqim qancha? | uz-Latn | `get_cash_flow` | `from`, `to`, `organization` |
 | 20 | Самые крупные платежи за месяц | ru | `bank_operations` | `kind` = largest, `from`, `to`, `organization` |
 | 21 | Кеча қандай тўловлар бўлди? | uz-Cyrl | `bank_operations` | `kind` = day, `date`, `organization` |
-| 22 | Сколько мы заплатили Ромашке в этом году? | ru | `find_counterparties`, затем `get_counterparty_payments` | `query` = Ромашка; `inn` из ответа |
-| 23 | Romashka MChJga qancha to'ladik? | uz-Latn | `find_counterparties`, затем `get_counterparty_payments` | `query`, `inn` |
-| 24 | Кто наши крупнейшие клиенты за год? | ru | `get_top_counterparties` | `from`, `to`, `direction` |
-| 25 | Энг катта мижозларимиз кимлар? | uz-Cyrl | `get_top_counterparties` | `from`, `to` |
+| 22 | Сколько мы заплатили Ромашке в этом году? | ru | `find_counterparties`, затем `counterparty` | `query` = Ромашка; `kind` = payments, `inn` из ответа |
+| 23 | Romashka MChJga qancha to'ladik? | uz-Latn | `find_counterparties`, затем `counterparty` | `query`; `kind` = payments, `inn` |
+| 24 | Кто наши крупнейшие клиенты за год? | ru | `top_counterparties` | `from`, `to`, `direction` |
+| 25 | Энг катта мижозларимиз кимлар? | uz-Cyrl | `top_counterparties` | `from`, `to` |
 | 26 | Какие ЭСФ ждут нашей подписи? | ru | `search_documents` | `kind` = awaiting_our_signature, `organization` |
 | 27 | Qaysi hujjatlar imzomizni kutmoqda? | uz-Latn | `search_documents` | `kind` = awaiting_our_signature, `organization` |
 | 28 | Рад этилган ҳисоб-фактуралар борми? | uz-Cyrl | `search_documents` | `kind` = rejected, `from`, `to` |
@@ -49,8 +49,8 @@
 | 33 | Какие акты и ЭСФ не оплачены? | ru | `document_payment_status` | `kind` = unpaid, `from`, `to` |
 | 34 | Тўланмаган ҳисоб-фактуралар | uz-Cyrl | `document_payment_status` | `kind` = unpaid, `from`, `to` |
 | 35 | Какие поступления не сопоставлены с документами? | ru | `payment_issues` | `kind` = unmatched, `direction` = incoming |
-| 36 | Debitorlik qarzi qancha? | uz-Latn | `get_counterparty_balance_estimate` | `organization` |
-| 37 | Сколько нам должна Ромашка (дебиторка)? | ru | `find_counterparties`, затем `get_counterparty_balance_estimate` | `inn` из поиска |
+| 36 | Debitorlik qarzi qancha? | uz-Latn | `counterparty` | `kind` = balance_estimate, `organization` |
+| 37 | Сколько нам должна Ромашка (дебиторка)? | ru | `find_counterparties`, затем `counterparty` | `kind` = balance_estimate, `inn` из поиска |
 | 38 | Насколько свежие данные у 404802610? | ru | `get_data_freshness` | `organization` = 404802610 |
 | 39 | Bank ma'lumotlarini yangila | uz-Latn | `request_data_refresh` | `source` = bank, `organization` |
 | 40 | Покажи qoldiq по всем счетам Ромашки | mix | `bank_balances` | `organization` = Ромашка (при нескольких — переспросить) |

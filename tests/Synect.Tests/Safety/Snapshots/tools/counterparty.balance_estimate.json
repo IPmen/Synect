@@ -1,5 +1,5 @@
 {
-  "tool": "get_counterparty_balance_estimate",
+  "tool": "counterparty",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -12,6 +12,7 @@
     "as_of": "2026-11-07"
   },
   "request": {
+    "kind": "balance_estimate",
     "inn": "301000001",
     "limit": 50
   },

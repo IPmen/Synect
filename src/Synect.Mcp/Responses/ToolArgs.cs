@@ -118,11 +118,12 @@ public sealed partial class ToolArgs(McpOptions options)
     /// Refuses the parameters that the given kind of a merged tool does not use (a value that is not null, empty or the
     /// default), so that the model learns the right call instead of a silently ignored filter.
     /// </summary>
-    public void OnlyFor(string kind, params (string Name, object? Value)[] unused)
+    public ToolArgs OnlyFor(string kind, params (string Name, object? Value)[] unused)
     {
         var given = unused.Where(u => u.Value is not null && !(u.Value is string s && string.IsNullOrWhiteSpace(s))).Select(u => $"'{u.Name}'").ToList();
         if (given.Count > 0)
             throw new ToolArgumentException($"{string.Join(", ", given)} {(given.Count == 1 ? "does" : "do")} not apply to kind = {kind}.");
+        return this;
     }
 
     public T? OptionalEnum<T>(string name, string? value, IReadOnlyDictionary<string, T> allowed) where T : struct =>

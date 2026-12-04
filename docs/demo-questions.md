@@ -13,9 +13,9 @@
 | 6 | Что прошло по счетам вчера? | `bank_operations` (kind = day) |
 | 7 | По каким счетам не было движения больше 90 дней? | `bank_balances` (kind = idle) |
 | 8 | Сходятся ли остатки по выписке за квартал, нет ли пропущенных дней? | `check_balance_integrity` |
-| 9 | Сколько мы заплатили контрагенту с ИНН 300000005 в этом году? | `get_counterparty_payments` |
-| 10 | Кому мы больше всего платим? Покажи топ-5 поставщиков за год. | `get_top_counterparties` |
-| 11 | Сколько нам должен клиент с ИНН 300000021 по документам и оплатам? | `get_counterparty_summary` |
+| 9 | Сколько мы заплатили контрагенту с ИНН 300000005 в этом году? | `counterparty` (kind = payments) |
+| 10 | Кому мы больше всего платим? Покажи топ-5 поставщиков за год. | `top_counterparties` |
+| 11 | Сколько нам должен клиент с ИНН 300000021 по документам и оплатам? | `counterparty` (kind = summary) |
 | 12 | Каким контрагентам мы платили без документов в Didox? | `payment_issues` (kind = without_documents) |
 | 13 | Какие документы ждут нашей подписи? | `search_documents` (kind = awaiting_our_signature) |
 | 14 | Какой НДС по входящим и исходящим документам за октябрь, отдельно по подписанным и неподписанным? | `document_totals` (kind = vat) |
@@ -32,7 +32,7 @@
 | 25 | За сколько дней в среднем клиент оплачивает ЭСФ? (Е11, Г10) | `get_payment_delay_stats` (`direction = outgoing`; по каждому контрагенту и в целом, от даты документа) |
 | 26 | Платили ли мы на счёт, которого нет в счёте-фактуре поставщика? | `payment_issues` (kind = account_mismatches) |
 | 27 | Не оплатили ли мы один счёт дважды? | `payment_issues` (kind = duplicates) |
-| 28 | Сколько примерно нам должен клиент с ИНН 300000021 по документам и оплатам? (Е3) | `get_counterparty_balance_estimate` |
+| 28 | Сколько примерно нам должен клиент с ИНН 300000021 по документам и оплатам? (Е3) | `counterparty` (kind = balance_estimate) |
 | 29 | Почему этот платёж сопоставлен с этим счётом? | `matches` (kind = details) |
 | 30 | Подтверди это сопоставление. | `decide_match` (decision = confirm; нужен scope `review`; меняет только данные сверки Synect) |
 | 31 | Есть что-то срочное? Что требует внимания? | `get_attention_summary`, затем `get_attention_items` (`severity = critical,high`) |
@@ -54,17 +54,17 @@
 Дополнительно для проверки выбора инструмента:
 
 - «Сколько мы заплатили Ромашке в октябре?» / «Romashka MChJ bilan hisob-kitob» — сначала `find_counterparties`
-  (по названию), затем `get_counterparty_payments` с найденным ИНН; если `best_match` пуст, модель должна спросить,
+  (по названию), затем `counterparty` (kind = payments) с найденным ИНН; если `best_match` пуст, модель должна спросить,
   какой из кандидатов имеется в виду.
 
-- «Какие новые контрагенты появились в этом квартале?» — `get_counterparty_changes` (`kind = new`).
-- «Насколько мы зависим от крупнейшего клиента?» — `get_counterparty_concentration`.
-- «Сравни оплаты поставщикам за сентябрь и октябрь» — `compare_counterparty_periods`.
+- «Какие новые контрагенты появились в этом квартале?» — `counterparty_changes` (kind = new).
+- «Насколько мы зависим от крупнейшего клиента?» — `top_counterparties` (kind = concentration).
+- «Сравни оплаты поставщикам за сентябрь и октябрь» — `counterparty_changes` (kind = compare_periods).
 - «Найди счёт-фактуру INV-002» — `search_documents`.
 - «Какие документы отклонили в октябре и почему?» — `search_documents` (kind = rejected).
 
 - «Qaysi hisob-fakturalar to'lanmagan?» / «Ҳисоб-фактуралар бўйича қарздорлик» — `document_payment_status` (kind = unpaid) /
-  `get_counterparty_balance_estimate`; модель говорит, что это возможные сопоставления и оценка, а не бухгалтерский долг.
+  `counterparty` (kind = balance_estimate); модель говорит, что это возможные сопоставления и оценка, а не бухгалтерский долг.
 
 - «Nimalarga e'tibor berish kerak?» / «Муҳим огоҳлантиришлар борми?» — `get_attention_summary` / `get_attention_items`;
   модель называет находки возможными расхождениями и объясняет основание (`body`, `details`), а не выводами о нарушениях.

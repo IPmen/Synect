@@ -109,7 +109,7 @@ public class ToolSnapshotTests(McpFixture f) : IClassFixture<McpFixture>
     [
         "compare_bank_with_1c", "payment_issues:unmatched",
         // Rows of different accounts on the same day: ordered by the account id.
-        "check_balance_integrity", "bank_balances:history", "get_counterparty_payments", "bank_operations:day",
+        "check_balance_integrity", "bank_balances:history", "counterparty:payments", "bank_operations:day",
     ];
 
     /// <summary>

@@ -19,7 +19,9 @@ public class AnswerFormatTests
                  {
                      ("search_documents", Synect.Mcp.Tools.DocumentTools.SearchKinds), ("document_totals", Synect.Mcp.Tools.DocumentTools.TotalsKinds),
                      ("document_payment_status", Synect.Mcp.Tools.ReconciliationTools.PaymentStatusKinds),
-                     ("bank_balances", Synect.Mcp.Tools.MoneyTools.BalanceKinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
+                     ("bank_balances", Synect.Mcp.Tools.MoneyTools.BalanceKinds),
+                     ("counterparty", Synect.Mcp.Tools.CounterpartyTools.CounterpartyKinds), ("top_counterparties", Synect.Mcp.Tools.CounterpartyTools.TopKinds),
+                     ("counterparty_changes", Synect.Mcp.Tools.CounterpartyTools.ChangeKinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
                      ("payment_issues", Synect.Mcp.Tools.ReconciliationTools.PaymentIssueKinds), ("matches", Synect.Mcp.Tools.ReconciliationTools.MatchKinds),
                  })
         {
@@ -49,7 +51,7 @@ public class AnswerFormatTests
     [InlineData("document_payment_status:paid", "possible_match")]
     [InlineData("matches:details", "possible_match")]
     // Debt by bank and Didox is an estimate; debt by 1C is the accounting figure.
-    [InlineData("get_counterparty_balance_estimate", "estimate")]
+    [InlineData("counterparty:balance_estimate", "estimate")]
     [InlineData("get_1c_settlement_balances", "fact")]
     [InlineData("bank_balances:current", "fact")]
     public void Basis_tells_facts_from_estimates_and_findings(string tool, string basis)

@@ -1,5 +1,5 @@
 {
-  "tool": "compare_counterparty_periods",
+  "tool": "counterparty_changes",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -19,6 +19,7 @@
     }
   },
   "request": {
+    "kind": "compare_periods",
     "from_a": "2026-09-01",
     "to_a": "2026-09-30",
     "from_b": "2026-10-01",
