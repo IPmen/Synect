@@ -24,7 +24,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         "request_data_refresh",
         "document_payment_status", "payment_issues", "matches", "get_payment_delay_stats",
         "decide_match",
-        "get_attention_items", "get_attention_summary", "update_attention_item",
+        "attention", "update_attention_item",
         "list_organizations", "get_portfolio_overview", "get_connections_overview",
         // 1C (stage 8b).
         "get_1c_documents", "get_1c_balances", "compare_with_1c",
@@ -55,6 +55,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["compare_with_1c.counterparty"] = new { kind = "counterparty", inn = Alpha, from = "2026-10-01", to = "2026-10-31" },
         ["get_1c_goods.summary"] = new { kind = "summary" },
         ["get_1c_goods.prices"] = new { kind = "prices" },
+        ["attention.items"] = new { kind = "items" },
         ["document_totals.counts"] = new { kind = "counts", from = "2026-10-01", to = "2026-10-31" },
         ["document_payment_status.paid"] = new { kind = "paid", from = "2026-10-01", to = "2026-10-31" },
         ["document_payment_status.partial"] = new { kind = "partial", from = "2026-10-01", to = "2026-10-31" },
@@ -117,8 +118,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["get_1c_balances"] = new { kind = "settlements" },
         ["compare_with_1c"] = new { kind = "bank", from = "2026-10-01", to = "2026-10-31" },
         ["get_1c_goods"] = new { kind = "stock" },
-        ["get_attention_items"] = null,
-        ["get_attention_summary"] = null,
+        ["attention"] = null,
         ["update_attention_item"] = new { item_id = "00000000-0000-0000-0000-000000000001", action = "seen" },
     };
 

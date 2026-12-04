@@ -59,7 +59,7 @@ public sealed class OrganizationScopeResolver(IApiKeyResolver keys, Organization
     public static OrganizationMode ModeOf(string tool) => tool switch
     {
         PortfolioTools.ListOrganizations or PortfolioTools.GetPortfolioOverview or PortfolioTools.GetConnectionsOverview => OrganizationMode.Portfolio,
-        AttentionTools.GetItems or AttentionTools.GetSummary => OrganizationMode.AllowsAll,
+        AttentionTools.Attention => OrganizationMode.AllowsAll,
         AttentionTools.UpdateItem => OrganizationMode.ItemLocator,
         _ => OrganizationMode.Single,
     };
@@ -89,7 +89,7 @@ public sealed class OrganizationScopeResolver(IApiKeyResolver keys, Organization
             return mode == OrganizationMode.AllowsAll
                 ? new OrganizationResolution(available, null, available, null)
                 : Refuse(available, ToolErrorCodes.InvalidArgument,
-                    "organization = \"all\" is accepted only by get_attention_items and get_attention_summary. For questions about all organizations call " +
+                    "organization = \"all\" is accepted only by attention. For questions about all organizations call " +
                     "get_portfolio_overview (or list_organizations, get_connections_overview); otherwise name one organization.", []);
 
         if (value is null)

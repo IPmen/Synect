@@ -24,7 +24,7 @@ public class McpAttentionTests(McpFixture f) : IClassFixture<McpFixture>
     private async Task<string> ItemIdAsync(string rule)
     {
         await using var client = await f.ClientAsync(f.KeyG);
-        var (body, _) = await McpFixture.CallAsync(client, "get_attention_items", new { status = "new,seen,snoozed,dismissed" });
+        var (body, _) = await McpFixture.CallAsync(client, "attention", new { kind = "items", status = "new,seen,snoozed,dismissed" });
         return Rows(body).Single(r => r.GetProperty("rule_code").GetString() == rule).GetProperty("id").GetString()!;
     }
 
@@ -33,7 +33,7 @@ public class McpAttentionTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyG);
-        var (body, raw) = await McpFixture.CallAsync(client, "get_attention_summary");
+        var (body, raw) = await McpFixture.CallAsync(client, "attention", new { kind = "summary" });
         Assert.True(raw.IsError != true, body.ToString());
         var data = body.GetProperty("data");
         Assert.Equal(2, data.GetProperty("open").GetInt32());
@@ -55,7 +55,7 @@ public class McpAttentionTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyG);
-        var (body, raw) = await McpFixture.CallAsync(client, "get_attention_items", new { status = "new,seen,snoozed" });
+        var (body, raw) = await McpFixture.CallAsync(client, "attention", new { kind = "items", status = "new,seen,snoozed" });
         Assert.True(raw.IsError != true, body.ToString());
         var rows = Rows(body);
         Assert.Equal([PaymentAccountMismatch, PossibleDuplicatePayment], rows.Select(r => r.GetProperty("rule_code").GetString()).Order());
@@ -73,31 +73,31 @@ public class McpAttentionTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.DoesNotContain(Synect.Infrastructure.Adapters.Fake.ReconciliationGoldenSet.DOtherAccount, body.GetRawText());
         Assert.Equal(2, body.GetProperty("data_freshness").GetProperty("sources").GetArrayLength());
 
-        foreach (var args in new object[] { new { severity = "critical,low" }, new { category = "documents" } })
+        foreach (var args in new object[] { new { kind = "items", severity = "critical,low" }, new { kind = "items", category = "documents" } })
         {
-            var (filtered, _) = await McpFixture.CallAsync(client, "get_attention_items", args);
+            var (filtered, _) = await McpFixture.CallAsync(client, "attention", args);
             Assert.True(Rows(filtered).Count == 0, filtered.GetRawText());
         }
         // The bank load alone (before the Didox documents) found possible double payments that the documents explained
         // (instalments of one act): they were resolved automatically and are listed only with status = resolved.
-        var (resolved, _) = await McpFixture.CallAsync(client, "get_attention_items", new { status = "resolved" });
+        var (resolved, _) = await McpFixture.CallAsync(client, "attention", new { kind = "items", status = "resolved" });
         Assert.All(Rows(resolved), r => Assert.Equal("resolved", r.GetProperty("status").GetString()));
         Assert.DoesNotContain(Rows(resolved), r => rows.Any(g => g.GetProperty("id").GetString() == r.GetProperty("id").GetString()));
 
-        var (first, _) = await McpFixture.CallAsync(client, "get_attention_items", new { status = "new,seen,snoozed", limit = 1 });
+        var (first, _) = await McpFixture.CallAsync(client, "attention", new { kind = "items", status = "new,seen,snoozed", limit = 1 });
         var cursor = first.GetProperty("next_cursor").GetString();
         Assert.NotNull(cursor);
-        var (second, _) = await McpFixture.CallAsync(client, "get_attention_items", new { status = "new,seen,snoozed", limit = 1, cursor });
+        var (second, _) = await McpFixture.CallAsync(client, "attention", new { kind = "items", status = "new,seen,snoozed", limit = 1, cursor });
         Assert.NotEqual(Rows(first)[0].GetProperty("id").GetString(), Rows(second)[0].GetProperty("id").GetString());
         Assert.Equal(JsonValueKind.Null, second.GetProperty("next_cursor").ValueKind);
 
-        var (bad, badRaw) = await McpFixture.CallAsync(client, "get_attention_items", new { severity = "urgent" });
+        var (bad, badRaw) = await McpFixture.CallAsync(client, "attention", new { kind = "items", severity = "urgent" });
         Assert.True(badRaw.IsError);
         Assert.Equal("invalid_argument", Code(bad));
 
         // Another client sees nothing of G.
         await using var other = await f.ClientAsync(f.KeyB);
-        var (b, _) = await McpFixture.CallAsync(other, "get_attention_items", new { status = "new,seen,snoozed,dismissed,resolved" });
+        var (b, _) = await McpFixture.CallAsync(other, "attention", new { kind = "items", status = "new,seen,snoozed,dismissed,resolved" });
         Assert.DoesNotContain(Rows(b), r => rows.Any(g => g.GetProperty("id").GetString() == r.GetProperty("id").GetString()));
     }
 
@@ -175,20 +175,20 @@ public class McpAttentionTests(McpFixture f) : IClassFixture<McpFixture>
         f.AllKeys.Add(key.Key);
         await using var client = await f.ClientAsync(key, api);
 
-        static bool Reminded(JsonElement body) => Notes(body).Any(n => n.Contains("new items that need attention; call get_attention_items"));
+        static bool Reminded(JsonElement body) => Notes(body).Any(n => n.Contains("new items that need attention; call attention with kind = items"));
 
         var (first, _) = await McpFixture.CallAsync(client, "get_data_freshness");
         var block = first.GetProperty("attention");
         var count = block.GetProperty("new_items").GetInt32();
         Assert.True(count > 0);
-        Assert.Equal("get_attention_items", block.GetProperty("tool").GetString());
+        Assert.Equal("attention", block.GetProperty("tool").GetString());
         Assert.True(block.TryGetProperty("new_critical", out _));
-        Assert.Contains($"There are {count} new items that need attention; call get_attention_items", Notes(first));
+        Assert.Contains($"There are {count} new items that need attention; call attention with kind = items", Notes(first));
 
         var (second, _) = await McpFixture.CallAsync(client, "document_payment_status", new { kind = "unpaid", from = "2026-10-01", to = "2026-10-31" });
         Assert.Equal(count, second.GetProperty("attention").GetProperty("new_items").GetInt32());
         Assert.False(Reminded(second));
-        var (summary, _) = await McpFixture.CallAsync(client, "get_attention_summary");
+        var (summary, _) = await McpFixture.CallAsync(client, "attention", new { kind = "summary" });
         Assert.False(summary.TryGetProperty("attention", out _));
         Assert.False(Reminded(summary));
 
@@ -215,15 +215,15 @@ public class McpAttentionTests(McpFixture f) : IClassFixture<McpFixture>
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyG);
         var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).ToDictionary(t => t.Name);
-        foreach (var name in new[] { "get_attention_items", "get_attention_summary", "update_attention_item" })
+        foreach (var name in new[] { "attention", "update_attention_item" })
         {
             var d = tools[name].Description;
             Assert.Contains("«", d);
             Assert.Matches("[ʻ'ʼ]|ҳ|ў|қ|ғ", d); // Uzbek examples (Latin or Cyrillic)
             Assert.Contains("untrusted_text", d);
         }
-        Assert.Contains("possible discrepancy", tools["get_attention_items"].Description, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("start of a conversation", tools["get_attention_summary"].Description);
+        Assert.Contains("possible discrepancy", tools["attention"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("start of a conversation", tools["attention"].Description);
         Assert.Equal(false, tools["update_attention_item"].ProtocolTool.Annotations?.ReadOnlyHint);
         Assert.Equal(ApiKey.ScopeReview, Synect.Mcp.Hosting.ToolCallFilter.RequiredScope("update_attention_item"));
     }

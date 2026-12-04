@@ -224,7 +224,7 @@
     "new_critical": 0,
     "new_high": 0,
     "open_critical": 0,
-    "tool": "get_attention_items"
+    "tool": "attention"
   },
   "presentation": {
     "view": "chart",

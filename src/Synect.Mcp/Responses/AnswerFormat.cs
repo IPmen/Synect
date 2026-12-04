@@ -138,8 +138,8 @@ public static class AnswerFormats
         ["decide_match"] = Text(),
 
         // Attention.
-        ["get_attention_items"] = Issues(),
-        ["get_attention_summary"] = Kpi(AnswerBasis.PossibleDiscrepancy),
+        ["attention:items"] = Issues(),
+        ["attention:summary"] = Kpi(AnswerBasis.PossibleDiscrepancy),
         ["update_attention_item"] = Text(),
 
         // Portfolio (all organizations of the key).

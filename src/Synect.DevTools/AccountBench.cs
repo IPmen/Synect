@@ -41,7 +41,7 @@ public static class AccountBench
                 ($"get_portfolio_overview ({Math.Min(25, orgs.Count)} organizations)", clientAll, "get_portfolio_overview", new() { ["organizations"] = half, ["limit"] = 25 }),
                 ($"get_portfolio_overview ({orgs.Count} organizations)", clientAll, "get_portfolio_overview", new() { ["limit"] = 100 }),
                 ("get_connections_overview", clientAll, "get_connections_overview", new() { ["limit"] = 200 }),
-                ("get_attention_items organization=all", clientAll, "get_attention_items", new() { ["organization"] = "all" }),
+                ("attention items organization=all", clientAll, "attention", new() { ["kind"] = "items", ["organization"] = "all" }),
                 ("bank_balances organization=<TIN>", clientAll, "bank_balances", new() { ["organization"] = first.Tin }),
                 ("bank_balances without organization (one-org key)", clientOne, "bank_balances", new()),
             };

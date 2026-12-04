@@ -47,7 +47,7 @@
 | 38 | Организация, предприятие | tashkilot, korxona | ташкилот, корхона | `organization` |
 | 39 | Бухгалтерская компания (аутсорсинг) | buxgalteriya kompaniyasi (autsorsing) | бухгалтерия компанияси | аккаунт |
 | 40 | Период, месяц, квартал | davr, oy, chorak | давр, ой, чорак | параметры `from`, `to` |
-| 41 | Предупреждение, требует внимания | ogohlantirish, e'tibor talab qiladi | огоҳлантириш, эътибор талаб қилади | `get_attention_items` |
+| 41 | Предупреждение, требует внимания | ogohlantirish, e'tibor talab qiladi | огоҳлантириш, эътибор талаб қилади | `attention` (kind = items) |
 | 42 | Подключение (к банку, Didox) | ulanish | уланиш | `get_connections_overview` |
 
 Сокращения правовых форм, которые нормализатор названий убирает при поиске: ООО / MChJ / МЧЖ (mas'uliyati cheklangan

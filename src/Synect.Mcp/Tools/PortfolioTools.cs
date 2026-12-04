@@ -107,7 +107,7 @@ public sealed class PortfolioTools(ToolRunner runner, McpCaller caller, Organiza
             var notes = CommonNotes(summaries).ToList();
             notes.Add($"Unmatched payments: error-free payments with a counterparty INN in the reconciliation currency of the last {days} days " +
                       "that are in no proposed or confirmed match (Accounts:UnmatchedLookbackDays); details per organization: payment_issues (kind = unmatched) with organization = its TIN.");
-            notes.Add("Sorted by importance: new critical items or a broken connection first, then new high items, then the other counts. Details: get_attention_items with organization = the TIN.");
+            notes.Add("Sorted by importance: new critical items or a broken connection first, then new high items, then the other counts. Details: attention with kind = items and organization = the TIN.");
             return new ToolOutput(new { Organizations = data, Total = ordered.Count }, data.Count, null, next, Notes: notes);
         }, cancellationToken);
 

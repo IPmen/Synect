@@ -141,7 +141,7 @@ public sealed class ToolRunner(
     public sealed record AttentionBlock(AttentionCounts Counts, bool Remind);
 
     public static string ReminderNote(int count) =>
-        $"There are {count} new items that need attention; call get_attention_items";
+        $"There are {count} new items that need attention; call attention with kind = items";
 
     public CallToolResult Success(string tool, ToolGroup group, ToolArgs args, ToolOutput output, AttentionBlock? attentionBlock = null)
     {
@@ -183,7 +183,7 @@ public sealed class ToolRunner(
                     NewCritical = ab.Counts.NewCritical,
                     NewHigh = ab.Counts.NewHigh,
                     OpenCritical = ab.Counts.OpenCritical,
-                    Tool = "get_attention_items",
+                    Tool = "attention",
                 }
                 : null,
             Presentation = AnswerFormats.Block(output.FormatKey ?? tool, output.Rows, truncated),

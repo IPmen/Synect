@@ -23,10 +23,10 @@
 | 7 | Какие подключения к банкам не работают? | ru | `get_connections_overview` | `only_needing_attention` = true |
 | 8 | Қайси уланишлар ишламаяпти? | uz-Cyrl | `get_connections_overview` | `only_needing_attention` = true |
 | 9 | Где мы ждём доступ от банка (заявление подано)? | ru | `get_connections_overview` | — (смотреть `onboarding_status`) |
-| 10 | Что требует внимания по всем клиентам? | ru | `get_attention_items` | `organization` = all |
-| 11 | Nimalarga e'tibor berish kerak? (по 404802603) | mix | `get_attention_items` | `organization` = 404802603 |
-| 12 | Есть что-то срочное по всем организациям? | ru | `get_attention_summary` | `organization` = all |
-| 13 | Муҳим огоҳлантиришлар борми? | uz-Cyrl | `get_attention_summary` | `organization` (переспросить, если не названа) |
+| 10 | Что требует внимания по всем клиентам? | ru | `attention` | `kind` = items, `organization` = all |
+| 11 | Nimalarga e'tibor berish kerak? (по 404802603) | mix | `attention` | `kind` = items, `organization` = 404802603 |
+| 12 | Есть что-то срочное по всем организациям? | ru | `attention` | `kind` = summary, `organization` = all |
+| 13 | Муҳим огоҳлантиришлар борми? | uz-Cyrl | `attention` | `kind` = summary, `organization` (переспросить, если не названа) |
 | 14 | Отметь это предупреждение как просмотренное | ru | `update_attention_item` | `item_id`, `action` = seen |
 | 15 | Сколько денег на счетах у «Demo accounting org 01»? | ru | `bank_balances` | `organization` = название |
 | 16 | 404802601 hisob raqamlaridagi qoldiq qancha? | uz-Latn | `bank_balances` | `organization` = 404802601 |

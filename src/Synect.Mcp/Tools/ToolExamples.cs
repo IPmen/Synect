@@ -58,17 +58,25 @@ public static class ToolExamples
         ["get_payment_delay_stats"] = "«Mijozlar o'rtacha necha kunda to'laydi?», «Мижозлар ўртача неча кунда тўлайди?»",
         ["decide_match"] = "«Bu moslikni tasdiqla», «Бу мосликни тасдиқла» (confirm); «Bu moslik noto'g'ri, rad et», «Бу мослик нотўғри, рад эт» (reject)",
         // 1C
-        ["compare_with_1c"] = "«Bank ko'chirmasidagi qaysi to'lovlar 1C ga kiritilmagan?», «Кўчирмадаги қайси тўловлар 1С га киритилмаган?» (bank)" + "; " +
-            "«Didoxdagi qaysi hisob-fakturalar 1C ga kiritilmagan?», «Қайси ҳисоб-фактуралар 1С га киритилмаган?» (didox)" + "; " +
-            "«1C dagi qoldiq bank bilan to'g'ri keladimi?», «1С даги қолдиқ банк билан тўғри келадими?» (bank_balances)" + "; " +
-            "«Kontragent bilan o'zaro hisob-kitoblar 1C bilan to'g'ri keladimi?», «Контрагент билан ҳисоб-китоблар 1С билан тўғри келадими?» (counterparty)",
-        ["get_1c_balances"] = "«1C bo'yicha debitorlik va kreditorlik qarzi qancha?», «1С бўйича дебиторлик қарзи қанча?» (settlements)" + "; " +
-            "«1C da hisob raqamdagi qoldiq qancha?», «1С да ҳисоб рақамдаги қолдиқ қанча?» (bank_accounts)",
-        ["get_1c_documents"] = "«1C da qaysi hujjatlar o'tkazilmagan?», «1С да қайси ҳужжатлар ўтказилмаган?» (documents)" + "; " +
-            "«1C dagi to'lov topshiriqnomalari», «1С даги тўлов топшириқномалари» (payment_orders)",
+        ["compare_with_1c"] = "«Bank ko'chirmasidagi qaysi to'lovlar 1C ga kiritilmagan?», «Кўчирмадаги қайси тўловлар 1С га киритилмаган?» (bank)" + "; " +
+
+            "«Didoxdagi qaysi hisob-fakturalar 1C ga kiritilmagan?», «Қайси ҳисоб-фактуралар 1С га киритилмаган?» (didox)" + "; " +
+
+            "«1C dagi qoldiq bank bilan to'g'ri keladimi?», «1С даги қолдиқ банк билан тўғри келадими?» (bank_balances)" + "; " +
+
+            "«Kontragent bilan o'zaro hisob-kitoblar 1C bilan to'g'ri keladimi?», «Контрагент билан ҳисоб-китоблар 1С билан тўғри келадими?» (counterparty)",
+
+        ["get_1c_balances"] = "«1C bo'yicha debitorlik va kreditorlik qarzi qancha?», «1С бўйича дебиторлик қарзи қанча?» (settlements)" + "; " +
+
+            "«1C da hisob raqamdagi qoldiq qancha?», «1С да ҳисоб рақамдаги қолдиқ қанча?» (bank_accounts)",
+
+        ["get_1c_documents"] = "«1C da qaysi hujjatlar o'tkazilmagan?», «1С да қайси ҳужжатлар ўтказилмаган?» (documents)" + "; " +
+
+            "«1C dagi to'lov topshiriqnomalari», «1С даги тўлов топшириқномалари» (payment_orders)",
+
         // Attention
-        ["get_attention_items"] = "«Nimalarga e'tibor berish kerak?», «Muhim ogohlantirishlar ro'yxati», «Нималарга эътибор бериш керак?», «Қандай огоҳлантиришлар бор?»",
-        ["get_attention_summary"] = "«Muhim ogohlantirishlar bormi?», «Муҳим огоҳлантиришлар борми?»",
+        ["attention"] = "«Muhim ogohlantirishlar bormi?», «Муҳим огоҳлантиришлар борми?» (summary); " +
+            "«Nimalarga e'tibor berish kerak?», «Muhim ogohlantirishlar ro'yxati», «Нималарга эътибор бериш керак?», «Қандай огоҳлантиришлар бор?» (items)",
         ["update_attention_item"] = "«Ko'rib chiqildi deb belgila», «Бир ҳафтадан кейин эслат»",
         // Portfolio
         ["list_organizations"] = "«Qaysi tashkilotlar ulangan?», «Қайси ташкилотлар уланган?»",

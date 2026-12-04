@@ -32,7 +32,7 @@ public static class McpServiceCollection
         "Every answer has period, data_freshness, notes, attention (new items), next_cursor and truncated. Draw no conclusions beyond the returned data. " +
         "When the user names a counterparty, call find_counterparties first and use the INN it returns. " +
         "Reconciliation rows and comparisons with 1C are possible matches or discrepancies, never conclusions; the accountant decides (decide_match needs the review scope). " +
-        "At the start of a conversation about the client's finances call get_attention_summary and briefly mention new critical or high items as possible discrepancies with their basis. ";
+        "At the start of a conversation about the client's finances call attention (kind = summary) and briefly mention new critical or high items as possible discrepancies with their basis. ";
 
     public const string AnswerStandard =
         "ANSWER STANDARD (the same for every user; fit the depth to the question, never to the job title): " +

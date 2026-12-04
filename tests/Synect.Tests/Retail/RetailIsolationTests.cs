@@ -109,15 +109,16 @@ public sealed class RetailIsolationFixture : IAsyncLifetime
 public sealed class RetailIsolationTests(RetailIsolationFixture f) : IClassFixture<RetailIsolationFixture>
 {
     /// <summary>Accounting tools compared before and after; request_data_refresh is compared by its connections (it queues jobs).</summary>
-    private static readonly string[] Tools = ["get_data_freshness", "get_connections_overview", "get_portfolio_overview", "list_organizations", "get_attention_items", "get_attention_summary"];
+    private static readonly string[] Tools = ["get_data_freshness", "get_connections_overview", "get_portfolio_overview", "list_organizations", "attention.items", "attention.summary"];
 
     private async Task<Dictionary<string, string>> AnswersAsync(McpClient client)
     {
         var answers = new Dictionary<string, string>();
         foreach (var tool in Tools)
         {
-            object args = tool is "get_portfolio_overview" or "get_connections_overview" or "list_organizations" ? new { } : new { organization = f.Tin };
-            var (body, _) = await McpFixture.CallAsync(client, tool, args);
+            object args = tool is "get_portfolio_overview" or "get_connections_overview" or "list_organizations" ? new { }
+                : tool.Contains('.') ? new { kind = tool.Split('.')[1], organization = f.Tin } : new { organization = f.Tin };
+            var (body, _) = await McpFixture.CallAsync(client, tool.Split('.')[0], args);
             answers[tool] = Normalize(body);
         }
         return answers;

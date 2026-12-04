@@ -51,7 +51,7 @@ Synect отдаёт данные и подсказку формата, поэт�
 | `table` | Markdown-таблица не больше `show_rows` строк всего (не на каждую валюту), 2–5 столбцов, одно значение в ячейке | `bank_operations` (kind = largest), `get_1c_balances` (kind = settlements), `get_1c_goods` (kind = stock) |
 | `comparison` | две стороны рядом и разница | `counterparty_changes` (kind = compare_periods), `document_totals` (kind = vat), `compare_with_1c` (kind = bank_balances) |
 | `chart` | простой график через инструмент графиков или визуализаций клиента (линия — динамика, столбцы — структура/рейтинг); если его нет — таблица из 2–4 столбцов | `bank_balances` (kind = history), `get_cash_flow`, `top_counterparties` |
-| `issues` | сначала количество и общая сумма, затем до `show_rows` строк (крупные и старые первыми) с основанием каждой | `payment_issues` (kind = unmatched), `compare_with_1c` (kind = bank), `get_attention_items` |
+| `issues` | сначала количество и общая сумма, затем до `show_rows` строк (крупные и старые первыми) с основанием каждой | `payment_issues` (kind = unmatched), `compare_with_1c` (kind = bank), `attention` (kind = items) |
 | `documents` | номер, дата, контрагент, сумма, статус | `document_payment_status` (kind = unpaid), `search_documents` (kind = awaiting_our_signature), `get_1c_documents` |
 | `details` | один объект с причинами | `matches` (kind = details) |
 

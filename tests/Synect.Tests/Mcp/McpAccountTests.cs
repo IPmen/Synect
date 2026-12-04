@@ -317,13 +317,13 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
     {
         Require();
         await using var a = await f.ClientAsync(f.KeyA);
-        var (summary, _) = await f.CallAsync(a, "get_attention_summary", new { organization = "all" });
+        var (summary, _) = await f.CallAsync(a, "attention", new { kind = "summary", organization = "all" });
         var perOrg = summary.GetProperty("data").GetProperty("organizations").EnumerateArray().ToList();
         Assert.Equal(3, perOrg.Count);
         Assert.Equal("303333333", perOrg[0].GetProperty("organization").GetProperty("tin").GetString());
         var expected = summary.GetProperty("data").GetProperty("totals").GetProperty("open").GetInt32();
 
-        var (whole, wholeRaw) = await f.CallAsync(a, "get_attention_items", new { organization = "all", limit = 200 });
+        var (whole, wholeRaw) = await f.CallAsync(a, "attention", new { kind = "items", organization = "all", limit = 200 });
         Assert.True(wholeRaw.IsError != true, whole.GetRawText());
         var items = whole.GetProperty("data").GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(expected, items.Count);
@@ -335,7 +335,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         string? cursor = null;
         do
         {
-            var (page, _) = await f.CallAsync(a, "get_attention_items", new { organization = "all", limit = 1, cursor });
+            var (page, _) = await f.CallAsync(a, "attention", new { kind = "items", organization = "all", limit = 1, cursor });
             paged.AddRange(page.GetProperty("data").GetProperty("items").EnumerateArray().Select(i => i.GetProperty("item").GetProperty("id").GetGuid()));
             cursor = page.GetProperty("next_cursor").GetString();
         } while (cursor is not null && paged.Count <= expected);

@@ -32,71 +32,79 @@ public sealed class AttentionTools(
     ToolRunner runner, AttentionService attention, McpCaller caller, ISourceFreshnessQuery freshness, ITenantContext tenant,
     IOptions<AttentionOptions> options, TimeProvider time, OrganizationFanOut fanOut)
 {
-    public const string GetItems = "get_attention_items";
-    public const string GetSummary = "get_attention_summary";
+    public const string Attention = "attention";
     public const string UpdateItem = "update_attention_item";
 
     /// <summary>Tools whose answers carry no attention block and no reminder.</summary>
-    public static readonly IReadOnlySet<string> Names = new HashSet<string>(StringComparer.Ordinal) { GetItems, GetSummary, UpdateItem };
+    public static readonly IReadOnlySet<string> Names = new HashSet<string>(StringComparer.Ordinal) { Attention, UpdateItem };
 
-    [McpServerTool(Name = GetItems, Title = "Items that need attention", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Lists what the platform found that needs the accountant's attention (the attention inbox): broken or stale connections, day balances that " +
-                 "do not add up, possible double payments, payments to another account, large payments without a document, documents waiting for a signature " +
-                 "or rejected. Sorted by severity (critical first), then the newest first. By default only new and seen items. Each item has id, rule_code, " +
-                 "category, severity, status, title and body (English, translate them), details (identifiers and amounts; grouped items have count, totals and " +
-                 "up to 20 entries) and entity. Examples: «Что требует внимания?», «Есть ли критичные проблемы?», «Покажи новые предупреждения по сверке», " +
-                 "«Nimalarga e'tibor berish kerak?», «Нималарга эътибор бериш керак?», «Что требует внимания по всем клиентам?» (organization = all)." +
-                 " With organization = \"all\" the items of every organization of the API key come together (each with its organization), in the same order." +
+    /// <summary>Kinds of attention.</summary>
+    public static readonly string[] Kinds = ["summary", "items"];
+
+    private static readonly IReadOnlyDictionary<string, string> Kind = Kinds.ToDictionary(k => k, k => k);
+
+    [McpServerTool(Name = Attention, Title = "Attention inbox", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("What the platform found that needs the accountant's attention (the attention inbox): broken or stale connections, day balances that do not " +
+                 "add up, possible double payments, payments to another account, large payments without a document, documents waiting for a signature or " +
+                 "rejected. kind: " +
+                 "summary (default) - counts of open (new and seen) items by severity and category, how many are new, snoozed and dismissed, and when the rules " +
+                 "last ran; call it at the start of a conversation about the client's finances and tell the user briefly about new critical or high items; " +
+                 "items - the items, critical first, then the newest; by default only new and seen; each has id, rule_code, category, severity, status, title and " +
+                 "body (English, translate them), details (identifiers and amounts; grouped items have count, totals and up to 20 entries) and entity; filters " +
+                 "severity, category, status. With organization = \"all\": summary gives one row per organization of the API key (most important first) and " +
+                 "totals; items come together from every organization, each with its organization. " +
+                 "Examples: «Есть что-то срочное?», «Muhim ogohlantirishlar bormi?», «Муҳим огоҳлантиришлар борми?» (summary); «Что требует внимания?», " +
+                 "«Покажи новые предупреждения по сверке», «Nimalarga e'tibor berish kerak?», «Что требует внимания по всем клиентам?» (items, organization = all)." +
                  AttentionText.About + Common)]
-    public Task<CallToolResult> GetAttentionItems(
-        [Description("Optional severities, comma separated: critical, high, medium, low.")] string? severity = null,
-        [Description("Optional categories, comma separated: connection, bank, reconciliation, documents.")] string? category = null,
-        [Description("Optional statuses, comma separated: new, seen, snoozed, dismissed, resolved, archived (default: new,seen).")] string? status = null,
-        [Description(Limit)] int? limit = null,
+    public Task<CallToolResult> GetAttention(
+        [Description("summary (default) or items.")] string? kind = null,
+        [Description("items: optional severities, comma separated: critical, high, medium, low.")] string? severity = null,
+        [Description("items: optional categories, comma separated: connection, bank, reconciliation, documents.")] string? category = null,
+        [Description("items: optional statuses, comma separated: new, seen, snoozed, dismissed, resolved, archived (default: new,seen).")] string? status = null,
+        [Description("items: " + Limit)] int? limit = null,
         [Description(CursorText)] string? cursor = null,
         CancellationToken cancellationToken = default) =>
-        runner.RunAsync(GetItems, ToolGroup.Attention, async (a, ct) =>
+        runner.RunAsync(Attention, ToolGroup.Attention, async (a, ct) =>
         {
+            var k = a.Enum("kind", kind ?? "summary", Kind);
+            if (k == "summary")
+            {
+                a.OnlyFor(k, ("severity", severity), ("category", category), ("status", status), ("limit", limit), ("cursor", cursor));
+                return (await SummaryAsync(ct)) with { FormatKey = $"{Attention}:{k}" };
+            }
             var filter = new AttentionFilter(
                 a.EnumList("severity", severity, ToolEnums.Severity),
                 a.EnumList("category", category, ToolEnums.Category),
                 a.EnumList("status", status, ToolEnums.AttentionStatus));
-            if (caller.Organizations is { } orgs) return await ItemsOfAllAsync(orgs, filter, a.Page(limit, cursor), ct);
+            if (caller.Organizations is { } orgs) return (await ItemsOfAllAsync(orgs, filter, a.Page(limit, cursor), ct)) with { FormatKey = $"{Attention}:{k}" };
             var r = await attention.ListAsync(filter, a.Page(limit, cursor), ct);
-            return ToolOutputs.Page(r, Item);
+            return ToolOutputs.Page(r, Item) with { FormatKey = $"{Attention}:{k}" };
         }, cancellationToken);
 
-    [McpServerTool(Name = GetSummary, Title = "Attention summary", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Counts of the attention inbox: open (new and seen) items by severity and by category, how many are new, snoozed and dismissed, and when the " +
-                 "rules last ran. Call it at the start of a conversation about the client's finances and tell the user briefly if there are new critical or " +
-                 "high items. Examples: «Есть что-то срочное?», «Сколько новых предупреждений?», «Muhim ogohlantirishlar bormi?», «Муҳим огоҳлантиришлар борми?»." +
-                 " With organization = \"all\": the counts of every organization of the API key, one row per organization (most important first) and their totals." +
-                 AttentionText.About + Common)]
-    public Task<CallToolResult> GetAttentionSummary(CancellationToken cancellationToken = default) =>
-        runner.RunAsync(GetSummary, ToolGroup.Attention, async (a, ct) =>
+    private async Task<ToolOutput> SummaryAsync(CancellationToken ct)
+    {
+        if (caller.Organizations is { } orgs) return await SummaryOfAllAsync(orgs, ct);
+        var r = await attention.SummaryAsync(ct);
+        var s = r.Data;
+        var urgent = s.NewBySeverity[AttentionSeverity.Critical] + s.NewBySeverity[AttentionSeverity.High];
+        var notes = new List<string>();
+        if (urgent > 0)
+            notes.Add($"There are {urgent} new critical or high items; tell the user briefly and call attention with kind = items and severity = critical,high for the details.");
+        if (s.LastEvaluatedAt is null)
+            notes.Add("No attention item has been found yet (the rules run after every load and reconciliation).");
+        return new ToolOutput(new
         {
-            if (caller.Organizations is { } orgs) return await SummaryOfAllAsync(orgs, ct);
-            var r = await attention.SummaryAsync(ct);
-            var s = r.Data;
-            var urgent = s.NewBySeverity[AttentionSeverity.Critical] + s.NewBySeverity[AttentionSeverity.High];
-            var notes = new List<string>();
-            if (urgent > 0)
-                notes.Add($"There are {urgent} new critical or high items; tell the user briefly and call get_attention_items with severity = critical,high for the details.");
-            if (s.LastEvaluatedAt is null)
-                notes.Add("No attention item has been found yet (the rules run after every load and reconciliation).");
-            return new ToolOutput(new
-            {
-                s.Open,
-                s.New,
-                OpenBySeverity = s.OpenBySeverity,
-                NewBySeverity = s.NewBySeverity,
-                OpenByCategory = s.OpenByCategory,
-                Breakdown = s.Breakdown.Select(b => new { b.Severity, b.Category, b.Open, b.New }).ToList(),
-                s.Snoozed,
-                s.Dismissed,
-                s.LastEvaluatedAt,
-            }, s.Breakdown.Count, r.Freshness, Notes: notes);
-        }, cancellationToken);
+            s.Open,
+            s.New,
+            OpenBySeverity = s.OpenBySeverity,
+            NewBySeverity = s.NewBySeverity,
+            OpenByCategory = s.OpenByCategory,
+            Breakdown = s.Breakdown.Select(b => new { b.Severity, b.Category, b.Open, b.New }).ToList(),
+            s.Snoozed,
+            s.Dismissed,
+            s.LastEvaluatedAt,
+        }, s.Breakdown.Count, r.Freshness, Notes: notes);
+    }
 
     [McpServerTool(Name = UpdateItem, Title = "Mark an attention item", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Marks an attention item (by item_id) for the accountant: seen (looked at), snooze (hide until a date or for a number of days; it comes back " +
@@ -106,7 +114,7 @@ public sealed class AttentionTools(
                  "«Отметь как просмотренное», «Напомни об этом через неделю», «Скрой это, это наш второй счёт поставщика», «Ko'rib chiqildi deb belgila», " +
                  "«Бир ҳафтадан кейин эслат»." + Common)]
     public Task<CallToolResult> UpdateAttentionItem(
-        [Description("item_id (the id of an item from get_attention_items).")] string item_id,
+        [Description("item_id (the id of an item from attention, kind = items).")] string item_id,
         [Description("Action: seen, snooze, dismiss or reopen.")] string action,
         [Description("snooze: local date (yyyy-MM-dd) when the item comes back; give this or days.")] string? until = null,
         [Description("snooze: number of days to hide the item (1-90); give this or until.")] int? days = null,
@@ -135,7 +143,7 @@ public sealed class AttentionTools(
 
             var result = await attention.UpdateAsync(id, what, snoozeUntil, text, caller.ApiKeyId, ct);
             if (result.Outcome == AttentionUpdateOutcome.NotFound)
-                throw new ToolArgumentException("No attention item with this item_id exists for the client. Take item_id from get_attention_items.");
+                throw new ToolArgumentException("No attention item with this item_id exists for the client. Take item_id from attention with kind = items.");
             if (result.Outcome == AttentionUpdateOutcome.NotAllowed)
                 throw new ToolArgumentException(result.Reason!);
             var changed = result.Outcome == AttentionUpdateOutcome.Changed;
@@ -223,7 +231,7 @@ public sealed class AttentionTools(
         var notes = new List<string> { $"Counts of {orgs.Count} organizations, each read separately; rows are per organization, most important first." };
         var urgent = newBy[AttentionSeverity.Critical] + newBy[AttentionSeverity.High];
         if (urgent > 0)
-            notes.Add($"There are {urgent} new critical or high items in total; name the organizations concerned and call get_attention_items with organization = the TIN (or all).");
+            notes.Add($"There are {urgent} new critical or high items in total; name the organizations concerned and call attention with kind = items and organization = the TIN (or all).");
         if (failed.Count > 0) notes.Add($"{failed.Count} organizations could not be read now (see unreadable_organizations).");
         return new ToolOutput(new
         {

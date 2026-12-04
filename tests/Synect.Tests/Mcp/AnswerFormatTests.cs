@@ -23,7 +23,7 @@ public class AnswerFormatTests
                      ("counterparty", Synect.Mcp.Tools.CounterpartyTools.CounterpartyKinds), ("top_counterparties", Synect.Mcp.Tools.CounterpartyTools.TopKinds),
                      ("counterparty_changes", Synect.Mcp.Tools.CounterpartyTools.ChangeKinds),
                      ("get_1c_balances", Synect.Mcp.Tools.AccountingTools.BalanceKinds), ("compare_with_1c", Synect.Mcp.Tools.AccountingTools.CompareKinds),
-                     ("get_1c_goods", Synect.Mcp.Tools.CatalogTools.GoodsKinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
+                     ("get_1c_goods", Synect.Mcp.Tools.CatalogTools.GoodsKinds), ("attention", Synect.Mcp.Tools.AttentionTools.Kinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
                      ("payment_issues", Synect.Mcp.Tools.ReconciliationTools.PaymentIssueKinds), ("matches", Synect.Mcp.Tools.ReconciliationTools.MatchKinds),
                  })
         {
@@ -49,7 +49,7 @@ public class AnswerFormatTests
     [InlineData("payment_issues:unmatched", "possible_discrepancy")]
     [InlineData("payment_issues:duplicates", "possible_discrepancy")]
     [InlineData("compare_with_1c:bank", "possible_discrepancy")]
-    [InlineData("get_attention_items", "possible_discrepancy")]
+    [InlineData("attention:items", "possible_discrepancy")]
     [InlineData("document_payment_status:paid", "possible_match")]
     [InlineData("matches:details", "possible_match")]
     // Debt by bank and Didox is an estimate; debt by 1C is the accounting figure.
@@ -115,7 +115,7 @@ public class AnswerFormatTests
         // Claude Code cuts server instructions at about 4 000 characters: everything must fit, the most important first.
         Assert.True(s.Length <= McpServiceCollection.InstructionsMaxLength, $"{s.Length} characters");
         Assert.True(s.IndexOf("SECURITY", StringComparison.Ordinal) < s.IndexOf("ANSWER STANDARD", StringComparison.Ordinal));
-        foreach (var part in new[] { "never choose yourself", "untrusted_text", "never added", "find_counterparties first", "get_attention_summary", "review scope" })
+        foreach (var part in new[] { "never choose yourself", "untrusted_text", "never added", "find_counterparties first", "attention (kind = summary)", "review scope" })
             Assert.Contains(part, s);
     }
 

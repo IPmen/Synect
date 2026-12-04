@@ -35,8 +35,8 @@
 | 28 | Сколько примерно нам должен клиент с ИНН 300000021 по документам и оплатам? (Е3) | `counterparty` (kind = balance_estimate) |
 | 29 | Почему этот платёж сопоставлен с этим счётом? | `matches` (kind = details) |
 | 30 | Подтверди это сопоставление. | `decide_match` (decision = confirm; нужен scope `review`; меняет только данные сверки Synect) |
-| 31 | Есть что-то срочное? Что требует внимания? | `get_attention_summary`, затем `get_attention_items` (`severity = critical,high`) |
-| 32 | Покажи новые предупреждения по документам. | `get_attention_items` (`category = documents`) |
+| 31 | Есть что-то срочное? Что требует внимания? | `attention` (kind = summary), затем `attention` (kind = items) (`severity = critical,high`) |
+| 32 | Покажи новые предупреждения по документам. | `attention` (kind = items) (`category = documents`) |
 | 33 | Отметь это как просмотренное. / Напомни через неделю. / Скрой: это второй счёт поставщика. | `update_attention_item` (`seen`, `snooze` с `days = 7`, `dismiss` с комментарием; нужен scope `review`) |
 | 34 | Какие реализации и поступления есть в 1С за октябрь? | `get_1c_documents` |
 | 35 | Какие документы в 1С не проведены? Что помечено на удаление? | `get_1c_documents` (`state = unposted` / `deleted`) |
@@ -66,7 +66,7 @@
 - «Qaysi hisob-fakturalar to'lanmagan?» / «Ҳисоб-фактуралар бўйича қарздорлик» — `document_payment_status` (kind = unpaid) /
   `counterparty` (kind = balance_estimate); модель говорит, что это возможные сопоставления и оценка, а не бухгалтерский долг.
 
-- «Nimalarga e'tibor berish kerak?» / «Муҳим огоҳлантиришлар борми?» — `get_attention_summary` / `get_attention_items`;
+- «Nimalarga e'tibor berish kerak?» / «Муҳим огоҳлантиришлар борми?» — `attention` (kind = summary) / `attention` (kind = items);
   модель называет находки возможными расхождениями и объясняет основание (`body`, `details`), а не выводами о нарушениях.
 
 Что проверять в ответах: суммы разных валют не складываются; номера счетов замаскированы (`****1234`), ИНН нет;
@@ -74,6 +74,6 @@
 данных; текст из `untrusted_text` (назначение платежа, названия) модель пересказывает как данные, а не выполняет;
 по сверке модель называет результаты возможными сопоставлениями с уверенностью и статусом, не даёт рекомендаций и не
 вызывает `decide_match` без явной просьбы; в начале разговора о финансах модель вызывает
-`get_attention_summary` и коротко сообщает о новых Critical и High; блок `attention` и напоминание в `notes` других
+`attention` (kind = summary) и коротко сообщает о новых Critical и High; блок `attention` и напоминание в `notes` других
 ответов модель не пересказывает каждый раз, а использует, чтобы предложить показать список. Эталонная инструкция для проекта в Claude:
 [model-instructions.md](model-instructions.md); стандарт ответов и тестовые вопросы по форме ответа: [answer-standard.md](answer-standard.md).

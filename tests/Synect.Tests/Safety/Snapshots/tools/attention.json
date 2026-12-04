@@ -1,5 +1,5 @@
 {
-  "tool": "get_attention_summary",
+  "tool": "attention",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -9,7 +9,9 @@
     "tin": null
   },
   "period": null,
-  "request": {},
+  "request": {
+    "kind": "summary"
+  },
   "data": {
     "open": 0,
     "new": 0,

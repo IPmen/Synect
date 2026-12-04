@@ -1,5 +1,5 @@
 {
-  "tool": "get_attention_items",
+  "tool": "attention",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -10,6 +10,7 @@
   },
   "period": null,
   "request": {
+    "kind": "items",
     "limit": 50
   },
   "data": [],
