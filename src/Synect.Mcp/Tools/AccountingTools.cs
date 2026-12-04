@@ -190,7 +190,7 @@ public sealed class AccountingTools(ToolRunner runner, Presenter p, AccountingQu
 
     [McpServerTool(Name = "get_1c_bank_account_balances", Title = "Bank account balances by 1C", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Balances of the organization's bank accounts as 1C shows them (latest 1C export on or before the date). For the bank's own figures use " +
-                 "get_account_balances; to compare both use compare_bank_balances_with_1c. Examples: «Какой остаток по расчётному счёту в 1С?», " +
+                 "bank_balances; to compare both use compare_bank_balances_with_1c. Examples: «Какой остаток по расчётному счёту в 1С?», " +
                  "«Остатки денежных средств по данным учёта»." + AccountingText.About + Common)]
     public Task<CallToolResult> GetBankAccountBalances(
         [Description("Balance date, yyyy-MM-dd; the latest 1C export on or before it is used. Default: the latest export.")] string? date = null,

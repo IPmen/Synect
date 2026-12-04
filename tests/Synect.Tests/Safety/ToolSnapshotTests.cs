@@ -109,16 +109,16 @@ public class ToolSnapshotTests(McpFixture f) : IClassFixture<McpFixture>
     [
         "compare_bank_with_1c", "payment_issues:unmatched",
         // Rows of different accounts on the same day: ordered by the account id.
-        "check_balance_integrity", "get_balance_history", "get_counterparty_payments", "get_transactions_for_day",
+        "check_balance_integrity", "bank_balances:history", "get_counterparty_payments", "bank_operations:day",
     ];
 
     /// <summary>
-    /// Arguments that differ from McpToolTests.ValidArgs: get_balance_history pages 93 rows (3 accounts x 31 days) with the
+    /// Arguments that differ from McpToolTests.ValidArgs: bank_balances (kind history) pages 93 rows (3 accounts x 31 days) with the
     /// default limit of 50, and which rows land on the first page depends on the account id order; one page holds them all.
     /// </summary>
     private static readonly Dictionary<string, object?> ArgOverrides = new()
     {
-        ["get_balance_history"] = new { from = "2026-10-01", to = "2026-10-31", limit = 200 },
+        ["bank_balances.history"] = new { kind = "history", from = "2026-10-01", to = "2026-10-31", limit = 200 },
     };
 
     /// <summary>Test connection names end with a random suffix (TestHost.CreateConnectionAsync: "... (fake) 1a2b3c").</summary>

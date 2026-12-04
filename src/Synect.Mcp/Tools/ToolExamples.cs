@@ -26,13 +26,12 @@ public static class ToolExamples
         ["get_data_freshness"] = "«Ma'lumotlar qachon yangilangan?», «Bank ko'chirmasi oxirgi marta qachon yuklandi?», «Маълумотлар қачон янгиланган?»",
         ["request_data_refresh"] = "«Bank ma'lumotlarini yangila», «Didoxdan yangi hujjatlarni yukla», «Банк маълумотларини қайта юкла»",
         // Money
-        ["get_account_balances"] = "«Hisob raqamlardagi qoldiq qancha?», «Bugungi qoldiq», «Ҳисоб рақамлардаги қолдиқ қанча?»",
-        ["get_balance_history"] = "«Oktabr oyida qoldiq qanday o'zgardi?», «Октябрь ойида қолдиқ қандай ўзгарди?»",
-        ["get_balance_stats"] = "«O'rtacha qoldiq qancha bo'lgan?», «Энг кам қолдиқ қачон бўлган?»",
+        ["bank_balances"] = "«Hisob raqamlardagi qoldiq qancha?», «Bugungi qoldiq», «Ҳисоб рақамлардаги қолдиқ қанча?» (current); " +
+            "«Oktabr oyida qoldiq qanday o'zgardi?», «Октябрь ойида қолдиқ қандай ўзгарди?» (history); «O'rtacha qoldiq qancha bo'lgan?», " +
+            "«Энг кам қолдиқ қачон бўлган?» (stats); «Qaysi hisob raqamlarda harakat yo'q?», «Қайси ҳисоб рақамларда ҳаракат йўқ?» (idle)",
         ["get_cash_flow"] = "«Oktabrda tushum va chiqim qancha?», «Pul oqimi oylar bo'yicha», «Октябрда тушум ва чиқим қанча?»",
-        ["get_largest_transactions"] = "«Eng katta to'lovlar qaysilar?», «Энг катта тўловлар қайсилар?»",
-        ["get_transactions_for_day"] = "«Kecha qanday to'lovlar bo'ldi?», «5-noyabrdagi operatsiyalar», «Кеча қандай тўловлар бўлди?»",
-        ["find_idle_accounts"] = "«Qaysi hisob raqamlarda harakat yo'q?», «Қайси ҳисоб рақамларда ҳаракат йўқ?»",
+        ["bank_operations"] = "«Eng katta to'lovlar qaysilar?», «Энг катта тўловлар қайсилар?» (largest); «Kecha qanday to'lovlar bo'ldi?», " +
+            "«5-noyabrdagi operatsiyalar», «Кеча қандай тўловлар бўлди?» (day)",
         ["check_balance_integrity"] = "«Ko'chirmada qoldiqlar to'g'ri keladimi?», «Кўчирмада қолдиқлар тўғри келадими?»",
         // Counterparties
         ["get_counterparty_payments"] = "«Romashka MChJga qancha to'ladik?», «Ромашка МЧЖга қанча тўладик?»",

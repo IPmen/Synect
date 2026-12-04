@@ -344,7 +344,7 @@ public class ModuleCatalogTests
     [McpServerToolType]
     private sealed class CoreNameTools
     {
-        [McpServerTool(Name = "get_account_balances")]
+        [McpServerTool(Name = "bank_balances")]
         public static string Clash() => "";
     }
 
@@ -354,8 +354,8 @@ public class ModuleCatalogTests
         var catalog = new ModuleCatalog([new TestModule()]);
         Assert.Equal(TestModule.ModuleCode, catalog.ModuleOf(TestModuleTools.Ping));
         Assert.Equal(ApiKey.ScopeRead, catalog.ScopeOf(TestModuleTools.Ping));
-        Assert.Null(catalog.ModuleOf("get_account_balances"));
-        Assert.Null(catalog.ScopeOf("get_account_balances"));
+        Assert.Null(catalog.ModuleOf("bank_balances"));
+        Assert.Null(catalog.ScopeOf("bank_balances"));
         Assert.True(new ModuleCatalog([]).IsEmpty);
 
         var review = new ModuleCatalog([new Module("reviewed", [typeof(TestModuleTools)], new() { [TestModuleTools.Ping] = ApiKey.ScopeReview })]);

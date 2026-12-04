@@ -28,13 +28,13 @@
 | 12 | Есть что-то срочное по всем организациям? | ru | `get_attention_summary` | `organization` = all |
 | 13 | Муҳим огоҳлантиришлар борми? | uz-Cyrl | `get_attention_summary` | `organization` (переспросить, если не названа) |
 | 14 | Отметь это предупреждение как просмотренное | ru | `update_attention_item` | `item_id`, `action` = seen |
-| 15 | Сколько денег на счетах у «Demo accounting org 01»? | ru | `get_account_balances` | `organization` = название |
-| 16 | 404802601 hisob raqamlaridagi qoldiq qancha? | uz-Latn | `get_account_balances` | `organization` = 404802601 |
-| 17 | Ҳисоб рақамлардаги қолдиқ қанча? | uz-Cyrl | `get_account_balances` | `organization` (переспросить) |
+| 15 | Сколько денег на счетах у «Demo accounting org 01»? | ru | `bank_balances` | `organization` = название |
+| 16 | 404802601 hisob raqamlaridagi qoldiq qancha? | uz-Latn | `bank_balances` | `organization` = 404802601 |
+| 17 | Ҳисоб рақамлардаги қолдиқ қанча? | uz-Cyrl | `bank_balances` | `organization` (переспросить) |
 | 18 | Сколько пришло и ушло в октябре у 404802605? | ru | `get_cash_flow` | `organization`, `from`, `to` |
 | 19 | Oktabrda tushum va chiqim qancha? | uz-Latn | `get_cash_flow` | `from`, `to`, `organization` |
-| 20 | Самые крупные платежи за месяц | ru | `get_largest_transactions` | `from`, `to`, `organization` |
-| 21 | Кеча қандай тўловлар бўлди? | uz-Cyrl | `get_transactions_for_day` | `date`, `organization` |
+| 20 | Самые крупные платежи за месяц | ru | `bank_operations` | `kind` = largest, `from`, `to`, `organization` |
+| 21 | Кеча қандай тўловлар бўлди? | uz-Cyrl | `bank_operations` | `kind` = day, `date`, `organization` |
 | 22 | Сколько мы заплатили Ромашке в этом году? | ru | `find_counterparties`, затем `get_counterparty_payments` | `query` = Ромашка; `inn` из ответа |
 | 23 | Romashka MChJga qancha to'ladik? | uz-Latn | `find_counterparties`, затем `get_counterparty_payments` | `query`, `inn` |
 | 24 | Кто наши крупнейшие клиенты за год? | ru | `get_top_counterparties` | `from`, `to`, `direction` |
@@ -53,7 +53,7 @@
 | 37 | Сколько нам должна Ромашка (дебиторка)? | ru | `find_counterparties`, затем `get_counterparty_balance_estimate` | `inn` из поиска |
 | 38 | Насколько свежие данные у 404802610? | ru | `get_data_freshness` | `organization` = 404802610 |
 | 39 | Bank ma'lumotlarini yangila | uz-Latn | `request_data_refresh` | `source` = bank, `organization` |
-| 40 | Покажи qoldiq по всем счетам Ромашки | mix | `get_account_balances` | `organization` = Ромашка (при нескольких — переспросить) |
+| 40 | Покажи qoldiq по всем счетам Ромашки | mix | `bank_balances` | `organization` = Ромашка (при нескольких — переспросить) |
 
 ## Вопросы владельца аптеки (модуль retail)
 

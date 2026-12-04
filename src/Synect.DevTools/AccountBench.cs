@@ -42,8 +42,8 @@ public static class AccountBench
                 ($"get_portfolio_overview ({orgs.Count} organizations)", clientAll, "get_portfolio_overview", new() { ["limit"] = 100 }),
                 ("get_connections_overview", clientAll, "get_connections_overview", new() { ["limit"] = 200 }),
                 ("get_attention_items organization=all", clientAll, "get_attention_items", new() { ["organization"] = "all" }),
-                ("get_account_balances organization=<TIN>", clientAll, "get_account_balances", new() { ["organization"] = first.Tin }),
-                ("get_account_balances without organization (one-org key)", clientOne, "get_account_balances", new()),
+                ("bank_balances organization=<TIN>", clientAll, "bank_balances", new() { ["organization"] = first.Tin }),
+                ("bank_balances without organization (one-org key)", clientOne, "bank_balances", new()),
             };
             Console.WriteLine($"Account {account.Name}: {orgs.Count} organizations, {runs} runs per tool (after 2 warm-up calls), {url}");
             Console.WriteLine($"{"Tool",-58} {"p50 ms",8} {"p95 ms",8} {"max ms",8}  status");

@@ -48,7 +48,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
     {
         Require();
         await using var a = await f.ClientAsync(f.KeyA);
-        var (body, raw) = await f.CallAsync(a, "get_account_balances");
+        var (body, raw) = await f.CallAsync(a, "bank_balances");
         Assert.True(raw.IsError);
         Assert.Equal("organization_required", Code(body));
         Assert.Contains("never choose", body.GetProperty("error").GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
@@ -56,7 +56,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         Assert.Equal(3, body.GetProperty("organizations").GetProperty("total").GetInt32());
 
         // The answer is journaled in account_tool_audit_log (no single organization was resolved).
-        var rows = await f.QueryAdminAsync($"SELECT error_message FROM account_tool_audit_log WHERE api_key_id = '{f.KeyA.Id}' AND tool = 'get_account_balances'",
+        var rows = await f.QueryAdminAsync($"SELECT error_message FROM account_tool_audit_log WHERE api_key_id = '{f.KeyA.Id}' AND tool = 'bank_balances'",
             r => r.GetString(0));
         Assert.Contains(rows, m => m.StartsWith("organization_required", StringComparison.Ordinal));
     }
@@ -70,7 +70,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
     {
         Require();
         await using var a = await f.ClientAsync(f.KeyA);
-        var (body, raw) = await f.CallAsync(a, "get_account_balances", new { organization = value });
+        var (body, raw) = await f.CallAsync(a, "bank_balances", new { organization = value });
         Assert.True(raw.IsError != true, body.GetRawText());
         var organization = body.GetProperty("organization");
         Assert.Equal("301111111", organization.GetProperty("tin").GetString());
@@ -100,7 +100,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         var answers = new List<(string Value, JsonElement Body)>();
         foreach (var value in new[] { f.Beta.Tin!, "Бета Трейд", f.Beta.TenantId.ToString(), "399999999", "Несуществующая фирма", Guid.NewGuid().ToString() })
         {
-            var (body, raw) = await f.CallAsync(a, "get_account_balances", new { organization = value });
+            var (body, raw) = await f.CallAsync(a, "bank_balances", new { organization = value });
             Assert.True(raw.IsError);
             answers.Add((value, body));
         }
@@ -123,11 +123,11 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
     {
         Require();
         await using var north = await f.ClientAsync(f.KeyANorth);
-        var (body, raw) = await f.CallAsync(north, "get_account_balances");
+        var (body, raw) = await f.CallAsync(north, "bank_balances");
         Assert.True(raw.IsError != true, body.GetRawText());
         Assert.Equal("302222222", body.GetProperty("organization").GetProperty("tin").GetString());
 
-        var (other, otherRaw) = await f.CallAsync(north, "get_account_balances", new { organization = f.Uzbek.Tin });
+        var (other, otherRaw) = await f.CallAsync(north, "bank_balances", new { organization = f.Uzbek.Tin });
         Assert.True(otherRaw.IsError);
         Assert.Equal("organization_not_found", Code(other));
         Assert.Equal(["302222222"], ListedTins(other));
@@ -183,9 +183,9 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
     {
         Require();
         await using var a = await f.ClientAsync(f.KeyA);
-        await f.CallAsync(a, "get_account_balances", new { organization = f.North.Tin });
+        await f.CallAsync(a, "bank_balances", new { organization = f.North.Tin });
         var single = await f.QueryAdminAsync(
-            $"SELECT tenant_id, account_id FROM tool_audit_log WHERE api_key_id = '{f.KeyA.Id}' AND tool = 'get_account_balances'",
+            $"SELECT tenant_id, account_id FROM tool_audit_log WHERE api_key_id = '{f.KeyA.Id}' AND tool = 'bank_balances'",
             r => (r.GetGuid(0), r.GetGuid(1)));
         Assert.Contains((f.North.TenantId, f.AccountA), single);
 
@@ -342,7 +342,7 @@ public class McpAccountTests(McpAccountFixture f) : IClassFixture<McpAccountFixt
         Assert.Equal(items.Select(i => i.GetProperty("item").GetProperty("id").GetGuid()).ToList(), paged);
 
         // "all" is refused by tools that need one organization.
-        var (refused, refusedRaw) = await f.CallAsync(a, "get_account_balances", new { organization = "all" });
+        var (refused, refusedRaw) = await f.CallAsync(a, "bank_balances", new { organization = "all" });
         Assert.True(refusedRaw.IsError);
         Assert.Contains("get_portfolio_overview", refused.GetProperty("error").GetProperty("message").GetString());
     }

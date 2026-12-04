@@ -31,7 +31,7 @@ public class StatementMcpTests(McpFixture f) : IClassFixture<McpFixture>
         f.AllKeys.Add(key.Key);
 
         await using var client = await f.ClientAsync(key);
-        var (body, raw) = await McpFixture.CallAsync(client, "get_transactions_for_day", new { date = "2026-10-03" });
+        var (body, raw) = await McpFixture.CallAsync(client, "bank_operations", new { kind = "day", date = "2026-10-03" });
         Assert.False(raw.IsError);
         var op = Assert.Single(body.GetProperty("data").EnumerateArray());
         var purpose = op.GetProperty("purpose").GetProperty("untrusted_text").GetString()!;

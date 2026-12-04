@@ -1,5 +1,5 @@
 {
-  "tool": "get_balance_history",
+  "tool": "bank_balances",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -14,6 +14,7 @@
     "days": 31
   },
   "request": {
+    "kind": "history",
     "from": "2026-10-01",
     "to": "2026-10-31",
     "limit": 200

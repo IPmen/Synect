@@ -19,6 +19,7 @@ public class AnswerFormatTests
                  {
                      ("search_documents", Synect.Mcp.Tools.DocumentTools.SearchKinds), ("document_totals", Synect.Mcp.Tools.DocumentTools.TotalsKinds),
                      ("document_payment_status", Synect.Mcp.Tools.ReconciliationTools.PaymentStatusKinds),
+                     ("bank_balances", Synect.Mcp.Tools.MoneyTools.BalanceKinds), ("bank_operations", Synect.Mcp.Tools.MoneyTools.OperationKinds),
                      ("payment_issues", Synect.Mcp.Tools.ReconciliationTools.PaymentIssueKinds), ("matches", Synect.Mcp.Tools.ReconciliationTools.MatchKinds),
                  })
         {
@@ -50,7 +51,7 @@ public class AnswerFormatTests
     // Debt by bank and Didox is an estimate; debt by 1C is the accounting figure.
     [InlineData("get_counterparty_balance_estimate", "estimate")]
     [InlineData("get_1c_settlement_balances", "fact")]
-    [InlineData("get_account_balances", "fact")]
+    [InlineData("bank_balances:current", "fact")]
     public void Basis_tells_facts_from_estimates_and_findings(string tool, string basis)
     {
         var block = Serialize(AnswerFormats.Block(tool, 1, false));
@@ -62,9 +63,9 @@ public class AnswerFormatTests
     {
         Assert.False(Serialize(AnswerFormats.Block("payment_issues:unmatched", 5, false)).GetProperty("more_on_request").GetBoolean());
         Assert.True(Serialize(AnswerFormats.Block("payment_issues:unmatched", 6, false)).GetProperty("more_on_request").GetBoolean());
-        Assert.True(Serialize(AnswerFormats.Block("get_largest_transactions", 3, true)).GetProperty("more_on_request").GetBoolean());
+        Assert.True(Serialize(AnswerFormats.Block("bank_operations:largest", 3, true)).GetProperty("more_on_request").GetBoolean());
         // A figure is shown whole.
-        var kpi = Serialize(AnswerFormats.Block("get_account_balances", 40, false));
+        var kpi = Serialize(AnswerFormats.Block("bank_balances:current", 40, false));
         Assert.Equal("kpi", kpi.GetProperty("view").GetString());
         Assert.False(kpi.GetProperty("more_on_request").GetBoolean());
         Assert.Equal(JsonValueKind.Null, kpi.GetProperty("show_rows").ValueKind);
@@ -74,7 +75,7 @@ public class AnswerFormatTests
     [Fact]
     public void Chart_answers_name_the_chart_kind()
     {
-        Assert.Equal("line", Serialize(AnswerFormats.Block("get_balance_history", 30, false)).GetProperty("chart").GetString());
+        Assert.Equal("line", Serialize(AnswerFormats.Block("bank_balances:history", 30, false)).GetProperty("chart").GetString());
         Assert.Equal("bar", Serialize(AnswerFormats.Block("get_cash_flow", 5, false)).GetProperty("chart").GetString());
     }
 

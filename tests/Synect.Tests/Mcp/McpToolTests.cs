@@ -18,8 +18,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     public static readonly string[] AllTools =
     [
         "get_data_freshness",
-        "get_account_balances", "get_balance_history", "get_balance_stats", "get_cash_flow", "get_largest_transactions",
-        "get_transactions_for_day", "find_idle_accounts", "check_balance_integrity",
+        "bank_balances", "bank_operations", "get_cash_flow", "check_balance_integrity",
         "find_counterparties", "get_counterparty_payments", "get_top_counterparties", "get_counterparty_summary", "compare_counterparty_periods",
         "get_counterparty_changes", "get_counterparty_concentration",
         "search_documents", "document_totals",
@@ -42,6 +41,10 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         ["search_documents.awaiting_partner_signature"] = new { kind = "awaiting_partner_signature" },
         ["search_documents.rejected"] = new { kind = "rejected", from = "2026-10-01", to = "2026-10-31" },
         ["search_documents.largest"] = new { kind = "largest", from = "2026-10-01", to = "2026-10-31" },
+        ["bank_balances.history"] = new { kind = "history", from = "2026-10-01", to = "2026-10-31" },
+        ["bank_balances.stats"] = new { kind = "stats", from = "2026-10-01", to = "2026-10-31" },
+        ["bank_balances.idle"] = new { kind = "idle", days = 30 },
+        ["bank_operations.day"] = new { kind = "day", date = "2026-10-01" },
         ["document_totals.counts"] = new { kind = "counts", from = "2026-10-01", to = "2026-10-31" },
         ["document_payment_status.paid"] = new { kind = "paid", from = "2026-10-01", to = "2026-10-31" },
         ["document_payment_status.partial"] = new { kind = "partial", from = "2026-10-01", to = "2026-10-31" },
@@ -81,13 +84,9 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     public static readonly Dictionary<string, object?> ValidArgs = new()
     {
         ["get_data_freshness"] = null,
-        ["get_account_balances"] = null,
-        ["get_balance_history"] = October,
-        ["get_balance_stats"] = October,
+        ["bank_balances"] = null,
         ["get_cash_flow"] = new { from = "2026-10-01", to = "2026-10-31", granularity = "day" },
-        ["get_largest_transactions"] = October,
-        ["get_transactions_for_day"] = new { date = "2026-10-01" },
-        ["find_idle_accounts"] = new { days = 30 },
+        ["bank_operations"] = new { kind = "largest", from = "2026-10-01", to = "2026-10-31" },
         ["check_balance_integrity"] = new { from = "2025-01-01", to = "2026-10-31" },
         ["find_counterparties"] = new { query = "Alpha" },
         ["get_counterparty_payments"] = new { inn = Alpha, from = "2026-10-01", to = "2026-10-31" },
@@ -191,7 +190,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyA);
-        var (body, _) = await McpFixture.CallAsync(client, "get_account_balances");
+        var (body, _) = await McpFixture.CallAsync(client, "bank_balances");
         var data = body.GetProperty("data");
 
         var totals = data.GetProperty("totals_by_currency").EnumerateArray().ToList();
@@ -293,13 +292,13 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyA);
-        var (first, _) = await McpFixture.CallAsync(client, "get_largest_transactions", new { from = "2026-10-01", to = "2026-10-31", limit = 2 });
+        var (first, _) = await McpFixture.CallAsync(client, "bank_operations", new { kind = "largest", from = "2026-10-01", to = "2026-10-31", limit = 2 });
         Assert.Equal(2, first.GetProperty("returned_rows").GetInt32());
         Assert.True(first.GetProperty("truncated").GetBoolean());
         var cursor = first.GetProperty("next_cursor").GetString();
         Assert.False(string.IsNullOrEmpty(cursor));
 
-        var (second, _) = await McpFixture.CallAsync(client, "get_largest_transactions", new { from = "2026-10-01", to = "2026-10-31", limit = 2, cursor });
+        var (second, _) = await McpFixture.CallAsync(client, "bank_operations", new { kind = "largest", from = "2026-10-01", to = "2026-10-31", limit = 2, cursor });
         var firstIds = first.GetProperty("data").EnumerateArray().Select(o => o.GetProperty("id").GetString());
         var secondIds = second.GetProperty("data").EnumerateArray().Select(o => o.GetProperty("id").GetString());
         Assert.Empty(firstIds.Intersect(secondIds));
@@ -312,13 +311,15 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     [InlineData("get_cash_flow", """{"from":"2026-10-31","to":"2026-10-01"}""", "is before")]
     [InlineData("get_cash_flow", """{"from":"2026-10-01","to":"2026-10-31","granularity":"year"}""", "must be one of: day, week, month")]
     [InlineData("get_counterparty_payments", """{"inn":"12345","from":"2026-10-01","to":"2026-10-31"}""", "9 digits")]
-    [InlineData("get_largest_transactions", """{"from":"2026-10-01","to":"2026-10-31","limit":500}""", "between 1 and 200")]
-    [InlineData("get_largest_transactions", """{"from":"2026-10-01","to":"2026-10-31","cursor":"not a cursor!"}""", "next_cursor")]
-    [InlineData("get_balance_history", """{"from":"2026-10-01","to":"2026-10-31","account_id":"abc"}""", "UUID")]
+    [InlineData("bank_operations", """{"kind":"largest","from":"2026-10-01","to":"2026-10-31","limit":500}""", "between 1 and 200")]
+    [InlineData("bank_operations", """{"kind":"largest","from":"2026-10-01","to":"2026-10-31","cursor":"not a cursor!"}""", "next_cursor")]
+    [InlineData("bank_balances", """{"kind":"history","from":"2026-10-01","to":"2026-10-31","account_id":"abc"}""", "UUID")]
     [InlineData("search_documents", """{"from":"2026-10-01"}""", "Give both")]
     [InlineData("search_documents", """{"kind":"awaiting_our_signature","inn":"301000001"}""", "'inn' does not apply to kind = awaiting_our_signature")]
     [InlineData("search_documents", """{"kind":"signed"}""", "must be one of: search, awaiting_our_signature")]
     [InlineData("document_totals", """{"kind":"vat","from":"2026-10-01","to":"2026-10-31","limit":5}""", "'limit' does not apply to kind = vat")]
+    [InlineData("bank_balances", """{"from":"2026-10-01","to":"2026-10-31"}""", "'from', 'to' do not apply to kind = current")]
+    [InlineData("bank_operations", """{"kind":"day","date":"2026-10-01","direction":"incoming"}""", "'direction' does not apply to kind = day")]
     [InlineData("payment_issues", """{"kind":"without_documents","from":"2026-10-01","to":"2026-10-31","inn":"301000001"}""", "'inn' does not apply to kind = without_documents")]
     [InlineData("payment_issues", """{"kind":"duplicates","from":"2026-10-01","to":"2026-10-31","without_inn":"only"}""", "'without_inn' does not apply to kind = duplicates")]
     [InlineData("matches", """{"kind":"details","match_id":"00000000-0000-0000-0000-000000000001","inn":"301000001"}""", "'inn' does not apply to kind = details")]
@@ -340,7 +341,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     {
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyC);
-        var (body, _) = await McpFixture.CallAsync(client, "get_transactions_for_day", new { date = "2026-10-05" });
+        var (body, _) = await McpFixture.CallAsync(client, "bank_operations", new { kind = "day", date = "2026-10-05" });
         var op = Assert.Single(body.GetProperty("data").EnumerateArray());
 
         var purpose = op.GetProperty("purpose");
@@ -366,7 +367,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         RequirePostgres();
         await using var client = await f.ClientAsync(f.KeyB);
 
-        var (balances, _) = await McpFixture.CallAsync(client, "get_account_balances");
+        var (balances, _) = await McpFixture.CallAsync(client, "bank_balances");
         var account = Assert.Single(balances.GetProperty("data").GetProperty("accounts").EnumerateArray());
         Assert.Equal(10_000, account.GetProperty("balance").GetProperty("amount_minor").GetInt64());
 
@@ -375,8 +376,8 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.Equal(9_999, total.GetProperty("totals").GetProperty("incoming").GetProperty("amount_minor").GetInt64());
 
         // Tenant A's account id gives nothing for tenant B.
-        var (history, _) = await McpFixture.CallAsync(client, "get_balance_history",
-            new { from = "2026-10-01", to = "2026-10-03", account_id = f.Data.UzsAccount.ToString() });
+        var (history, _) = await McpFixture.CallAsync(client, "bank_balances",
+            new { kind = "history", from = "2026-10-01", to = "2026-10-03", account_id = f.Data.UzsAccount.ToString() });
         Assert.Equal(0, history.GetProperty("returned_rows").GetInt32());
 
         var (freshness, _) = await McpFixture.CallAsync(client, "get_data_freshness");
@@ -603,7 +604,7 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
 
         // Demo (fake) bank data: no caveat.
         await using (var demo = await f.ClientAsync(f.KeyA))
-            Assert.False(HasNote((await McpFixture.CallAsync(demo, "get_account_balances")).Body));
+            Assert.False(HasNote((await McpFixture.CallAsync(demo, "bank_balances")).Body));
 
         // A real Kapital Bank connection (source code kapitalbank): the caveat is there.
         var tenant = await f.Host.CreateTenantAsync("MCP real Kapital Bank " + Guid.NewGuid().ToString("N")[..6]);
@@ -612,11 +613,11 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         var key = await f.Host.InTenantAsync(tenant, sp => sp.GetRequiredService<Synect.Application.Access.ApiKeyService>()
             .CreateAsync("real bank", [ApiKey.ScopeRead], CancellationToken.None));
         await using (var real = await f.ClientAsync(key.Key))
-            Assert.True(HasNote((await McpFixture.CallAsync(real, "get_account_balances")).Body));
+            Assert.True(HasNote((await McpFixture.CallAsync(real, "bank_balances")).Body));
 
         // Once the unit is confirmed (Mcp:Notes:KapitalBankAmountUnitConfirmed), it disappears.
         var confirmed = f.CreateApi(("Mcp:Notes:KapitalBankAmountUnitConfirmed", "true"));
         await using (var real = await f.ClientAsync(key.Key, confirmed))
-            Assert.False(HasNote((await McpFixture.CallAsync(real, "get_account_balances")).Body));
+            Assert.False(HasNote((await McpFixture.CallAsync(real, "bank_balances")).Body));
     }
 }

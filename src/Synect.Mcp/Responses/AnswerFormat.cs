@@ -91,13 +91,13 @@ public static class AnswerFormats
         ["request_data_refresh"] = Text(),
 
         // Money.
-        ["get_account_balances"] = Kpi(),
-        ["get_balance_history"] = Chart(ChartKind.Line),
-        ["get_balance_stats"] = Kpi(),
+        ["bank_balances:current"] = Kpi(),
+        ["bank_balances:history"] = Chart(ChartKind.Line),
+        ["bank_balances:stats"] = Kpi(),
         ["get_cash_flow"] = Chart(ChartKind.Bar) with { Hint = "For every period show what came in, what went out and the net, per currency." },
-        ["get_largest_transactions"] = Table() with { Hint = "At most 10 rows in total, both currencies together, largest first." },
-        ["get_transactions_for_day"] = Table(),
-        ["find_idle_accounts"] = Table(),
+        ["bank_operations:largest"] = Table() with { Hint = "At most 10 rows in total, both currencies together, largest first." },
+        ["bank_operations:day"] = Table(),
+        ["bank_balances:idle"] = Table(),
         ["check_balance_integrity"] = Issues(),
 
         // Counterparties.

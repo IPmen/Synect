@@ -47,10 +47,10 @@ Synect отдаёт данные и подсказку формата, поэт�
 | `view` | Как показать | Инструменты (примеры) |
 |---|---|---|
 | `text` | 1–2 предложения | `get_data_freshness`, `find_counterparties`, `decide_match` (decision = confirm) |
-| `kpi` | **главная цифра** жирным отдельной строкой с периодом и валютой, затем 1–2 строки пояснения | `get_account_balances`, `get_counterparty_payments`, `get_counterparty_balance_estimate` |
-| `table` | Markdown-таблица не больше `show_rows` строк всего (не на каждую валюту), 2–5 столбцов, одно значение в ячейке | `get_largest_transactions`, `get_1c_settlement_balances`, `get_1c_stock` |
+| `kpi` | **главная цифра** жирным отдельной строкой с периодом и валютой, затем 1–2 строки пояснения | `bank_balances`, `get_counterparty_payments`, `get_counterparty_balance_estimate` |
+| `table` | Markdown-таблица не больше `show_rows` строк всего (не на каждую валюту), 2–5 столбцов, одно значение в ячейке | `bank_operations` (kind = largest), `get_1c_settlement_balances`, `get_1c_stock` |
 | `comparison` | две стороны рядом и разница | `compare_counterparty_periods`, `document_totals` (kind = vat), `compare_bank_balances_with_1c` |
-| `chart` | простой график через инструмент графиков или визуализаций клиента (линия — динамика, столбцы — структура/рейтинг); если его нет — таблица из 2–4 столбцов | `get_balance_history`, `get_cash_flow`, `get_top_counterparties` |
+| `chart` | простой график через инструмент графиков или визуализаций клиента (линия — динамика, столбцы — структура/рейтинг); если его нет — таблица из 2–4 столбцов | `bank_balances` (kind = history), `get_cash_flow`, `get_top_counterparties` |
 | `issues` | сначала количество и общая сумма, затем до `show_rows` строк (крупные и старые первыми) с основанием каждой | `payment_issues` (kind = unmatched), `compare_bank_with_1c`, `get_attention_items` |
 | `documents` | номер, дата, контрагент, сумма, статус | `document_payment_status` (kind = unpaid), `search_documents` (kind = awaiting_our_signature), `get_1c_documents` |
 | `details` | один объект с причинами | `matches` (kind = details) |

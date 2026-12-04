@@ -13,7 +13,7 @@
 | 4 | Накладная (товарная) | yuk xati, tovar-transport yuk xati | юк хати | документы Didox |
 | 5 | Доверенность | ishonchnoma | ишончнома | документы Didox (не сверяются) |
 | 6 | Акт сверки | solishtirma dalolatnoma, hisob-kitoblarni solishtirish dalolatnomasi | солиштирма далолатнома | документы Didox (не сверяются) |
-| 7 | Остаток (на счёте) | qoldiq | қолдиқ | `get_account_balances` |
+| 7 | Остаток (на счёте) | qoldiq | қолдиқ | `bank_balances` |
 | 8 | Входящий / исходящий остаток | kirish qoldig'i / chiqish qoldig'i | кириш қолдиғи / чиқиш қолдиғи | дневные остатки |
 | 9 | Выписка (банковская) | bank ko'chirmasi | банк кўчирмаси | загрузка банка, импорт файлов |
 | 10 | Поступление (приход) | tushum, kirim | тушум, кирим | `get_cash_flow` |

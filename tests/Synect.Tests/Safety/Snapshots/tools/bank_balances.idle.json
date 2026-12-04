@@ -1,5 +1,5 @@
 {
-  "tool": "get_transactions_for_day",
+  "tool": "bank_balances",
   "status": "ok",
   "organization": {
     "organization_id": "<guid-1>",
@@ -8,101 +8,42 @@
     },
     "tin": null
   },
-  "period": {
-    "date": "2026-10-01"
-  },
+  "period": null,
   "request": {
-    "date": "2026-10-01",
+    "kind": "idle",
+    "days": 30,
     "limit": 50
   },
   "data": [
     {
-      "id": "<guid-2>",
-      "account_id": "<guid-3>",
-      "account_number": "****0001",
-      "operation_id": "T1",
-      "posting_date": "2026-10-01",
-      "value_date": "2026-10-01",
-      "direction": "incoming",
-      "amount": {
-        "amount_minor": 100000,
-        "amount": "1000.00",
-        "currency": "UZS"
+      "account_id": "<guid-2>",
+      "account_number": "****0003",
+      "account_name": {
+        "untrusted_text": "Old UZS"
       },
-      "counterparty_inn": "301000001",
-      "counterparty_name": {
-        "untrusted_text": "Alpha LLC"
-      },
-      "counterparty_account": "****9999",
-      "purpose": {
-        "untrusted_text": "Payment T1"
-      },
-      "document_number": "T1",
-      "is_final": true,
-      "bank_state": "3",
-      "is_day_closed": true
+      "currency": "UZS",
+      "last_movement_date": null,
+      "days_idle": null
     },
     {
-      "id": "<guid-4>",
       "account_id": "<guid-3>",
-      "account_number": "****0001",
-      "operation_id": "T2",
-      "posting_date": "2026-10-01",
-      "value_date": "2026-10-01",
-      "direction": "outgoing",
-      "amount": {
-        "amount_minor": 30000,
-        "amount": "300.00",
-        "currency": "UZS"
-      },
-      "counterparty_inn": "302000002",
-      "counterparty_name": {
-        "untrusted_text": "Beta LLC"
-      },
-      "counterparty_account": "****9999",
-      "purpose": {
-        "untrusted_text": "Payment T2"
-      },
-      "document_number": "T2",
-      "is_final": true,
-      "bank_state": "3",
-      "is_day_closed": true
-    },
-    {
-      "id": "<guid-5>",
-      "account_id": "<guid-6>",
       "account_number": "****0002",
-      "operation_id": "T8",
-      "posting_date": "2026-10-01",
-      "value_date": "2026-10-01",
-      "direction": "incoming",
-      "amount": {
-        "amount_minor": 1000,
-        "amount": "10.00",
-        "currency": "USD"
+      "account_name": {
+        "untrusted_text": "USD account"
       },
-      "counterparty_inn": "301000001",
-      "counterparty_name": {
-        "untrusted_text": "Alpha LLC"
-      },
-      "counterparty_account": "****9999",
-      "purpose": {
-        "untrusted_text": "Payment T8"
-      },
-      "document_number": "T8",
-      "is_final": true,
-      "bank_state": "3",
-      "is_day_closed": true
+      "currency": "USD",
+      "last_movement_date": "2026-10-01",
+      "days_idle": 37
     }
   ],
-  "returned_rows": 3,
+  "returned_rows": 2,
   "truncated": false,
   "next_cursor": null,
   "data_freshness": {
     "generated_at": "2026-11-07T10:00:00+00:00",
     "sources": [
       {
-        "connection_id": "<guid-7>",
+        "connection_id": "<guid-4>",
         "connection_name": {
           "untrusted_text": "Didox (fake) <suffix>"
         },
@@ -118,7 +59,7 @@
         "data_groups": null
       },
       {
-        "connection_id": "<guid-8>",
+        "connection_id": "<guid-5>",
         "connection_name": {
           "untrusted_text": "Kapital Bank (fake) <suffix>"
         },

@@ -155,7 +155,7 @@
     "Bank operations rejected by the bank (has_error) are always excluded.",
     "Didox amounts are treated as UZS.",
     "Didox document sums count only statuses 1, 2, 3, 6, 8, 60, 1, 2, 3, 6, 8, 60 ; other statuses (e.g. draft 0, rejected 4, invalid 40) are excluded from sums.",
-    "1 bank payments in the period have no counterparty INN; name search never finds them. Look for them with get_largest_transactions or get_transactions_for_day (counterparty_name), or get_top_counterparties (without_inn).",
+    "1 bank payments in the period have no counterparty INN; name search never finds them. Look for them with bank_operations (kind largest or day; counterparty_name), or get_top_counterparties (without_inn).",
     "best_match 301000001 is clearly ahead of the other candidates; still confirm with the user if the name could mean someone else.",
     "Similarity threshold Search:MinSimilarity = 0.3; names are compared after normalization (legal forms and quotes removed, Cyrillic transliterated).",
     "Document and payment totals here are activity by INN, not a matching of payments with documents (see the reconciliation tools).",
