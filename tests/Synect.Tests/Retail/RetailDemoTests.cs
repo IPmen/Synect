@@ -359,12 +359,13 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
     }
 
     [Fact]
-    public async Task The_demo_key_lists_57_core_and_11_retail_tools()
+    public async Task The_demo_key_lists_the_core_tools_but_get_1c_goods_and_11_retail_tools()
     {
         Require();
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key);
         var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).ToList();
-        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length + 11, tools.Count);
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length - 1 + 11, tools.Count);
+        Assert.DoesNotContain("get_1c_goods", tools); // superseded by the retail module
         Assert.Equal(11, tools.Count(t => t.StartsWith("retail_", StringComparison.Ordinal)));
     }
 }

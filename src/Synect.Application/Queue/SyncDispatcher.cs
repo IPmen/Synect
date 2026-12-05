@@ -50,6 +50,8 @@ public sealed class SyncDispatcher(
                     await sp.GetRequiredService<SyncPlanner>().PlanAsync(ct);
                     // Time-based attention rules (stale data, waiting documents, snooze end); due once per Attention:PeriodicInterval.
                     await sp.GetRequiredService<Attention.AttentionTrigger>().PeriodicAsync(ct);
+                    // The 1C catalog into the retail model, when a newer catalog package arrived (never throws).
+                    await sp.GetRequiredService<Retail.OneCRetailProjection>().RunIfDueAsync(ct);
                     var db = sp.GetRequiredService<ISynectDbContext>();
                     var now = time.GetUtcNow();
                     return await db.InTransactionAsync(token =>

@@ -18,6 +18,7 @@ public sealed class ModuleCatalog
 {
     private readonly Dictionary<string, ISynectModule> _moduleOfTool = new(StringComparer.Ordinal);
     private readonly Dictionary<Synect.Domain.Sync.AdapterKind, ISynectModule> _moduleOfKind = [];
+    private readonly Dictionary<string, ISynectModule> _supersededBy = new(StringComparer.Ordinal);
 
     public ModuleCatalog(IEnumerable<ISynectModule> modules)
     {
@@ -43,6 +44,10 @@ public sealed class ModuleCatalog
                 if (!tools.Contains(tool)) throw new InvalidOperationException($"Module '{module.Code}' sets a presentation for '{tool}', which is not one of its tools.");
                 Responses.AnswerFormats.AddModuleFormat(tool, ToAnswerFormat(module.Code, tool, format));
             }
+            foreach (var tool in module.SupersededCoreTools)
+                if (!core.Contains(tool)) throw new InvalidOperationException($"Module '{module.Code}' supersedes '{tool}', which is not a core tool.");
+                else if (!_supersededBy.TryAdd(tool, module))
+                    throw new InvalidOperationException($"Core tool '{tool}' is superseded by modules '{_supersededBy[tool].Code}' and '{module.Code}'.");
             foreach (var kind in module.AdapterKinds)
                 if (Synect.Domain.Sync.ConnectionKinds.IsAccounting(kind))
                     throw new InvalidOperationException($"Module '{module.Code}' claims {kind}, an accounting kind of the core.");
@@ -59,7 +64,14 @@ public sealed class ModuleCatalog
     /// Whether any registered module has tools. Only then do tools/list and tool calls need the module check (and its database
     /// query); a module without tools (e.g. one that only owns connection kinds) changes nothing for them.
     /// </summary>
-    public bool HasTools => _moduleOfTool.Count > 0;
+    public bool HasTools => _moduleOfTool.Count > 0 || _supersededBy.Count > 0;
+
+    /// <summary>The module that shows this core tool's data in its own model (ISynectModule.SupersededCoreTools); null otherwise.</summary>
+    public ISynectModule? SupersededBy(string tool) => _supersededBy.GetValueOrDefault(tool);
+
+    /// <summary>Tool names of a module.</summary>
+    public IReadOnlyList<string> ToolsOf(ISynectModule module) =>
+        _moduleOfTool.Where(t => t.Value == module).Select(t => t.Key).Order(StringComparer.Ordinal).ToList();
 
     private static Responses.AnswerFormat ToAnswerFormat(string module, string tool, ModuleAnswerFormat f)
     {
@@ -145,6 +157,9 @@ public static class ModuleGate
 {
     public const string ModuleNotEnabled = "module_not_enabled";
 
+    /// <summary>A core tool whose data the organization's module shows in its own tools (ISynectModule.SupersededCoreTools).</summary>
+    public const string UseModuleTools = "use_module_tools";
+
     /// <summary>
     /// Called by <see cref="ToolCallFilter"/> after the organization is resolved and the tenant context is set. Null when the
     /// call may go on (core tool, or module enabled).
@@ -152,7 +167,16 @@ public static class ModuleGate
     public static async Task<CallToolResult?> RefusalAsync(IServiceProvider services, string tool, McpCaller caller, CancellationToken ct)
     {
         var catalog = services.GetService<ModuleCatalog>();
-        if (catalog is null || !catalog.HasTools || catalog.ModuleOf(tool) is not { } module) return null;
+        if (catalog is null || !catalog.HasTools) return null;
+        if (catalog.SupersededBy(tool) is { } replacing)
+        {
+            if (caller.Organization is not { } org || !await services.GetRequiredService<ModuleAccess>().IsEnabledAsync(org.TenantId, replacing.Code, ct))
+                return null;
+            return services.GetRequiredService<ToolRunner>().Error(tool, ToolGroup.None, null, UseModuleTools,
+                "For this organization these data are shown by other tools: " + string.Join(", ", catalog.ToolsOf(replacing)) +
+                ". Call the one that fits the question instead (e.g. retail_stock for stock, retail_prices for prices, retail_find_items to find an item).");
+        }
+        if (catalog.ModuleOf(tool) is not { } module) return null;
         var runner = services.GetRequiredService<ToolRunner>();
         // Module tools work with one organization (they do not take organization = "all").
         if (caller.Organization is not { } organization)
@@ -162,7 +186,10 @@ public static class ModuleGate
             "This tool is not available for the organization: the part of Synect it belongs to is not enabled for it.");
     }
 
-    /// <summary>tools/list filter: removes module tools whose module is enabled for none of the key's organizations.</summary>
+    /// <summary>
+    /// tools/list filter: removes module tools whose module is enabled for none of the key's organizations, and core tools that
+    /// a module enabled for every organization of the key supersedes.
+    /// </summary>
     public static McpRequestFilter<ListToolsRequestParams, ListToolsResult> ListFilter() => next => async (context, ct) =>
     {
         var result = await next(context, ct);
@@ -170,8 +197,11 @@ public static class ModuleGate
         var catalog = services?.GetService<ModuleCatalog>();
         // No module with tools: nothing to hide, and no query (synect_key_modules).
         if (catalog is null || !catalog.HasTools) return result;
-        var enabled = SynectClaims.Identity(context.User) is { } id ? await EnabledModulesAsync(services!, id.KeyHash, ct) : new HashSet<string>();
-        result.Tools = result.Tools.Where(t => catalog.ModuleOf(t.Name) is not { } module || enabled.Contains(module)).ToList();
+        var enabled = SynectClaims.Identity(context.User) is { } id ? await EnabledModulesAsync(services!, id.KeyHash, ct) : KeyModules.None;
+        result.Tools = result.Tools
+            .Where(t => catalog.ModuleOf(t.Name) is not { } module || enabled.Any.Contains(module))
+            .Where(t => catalog.SupersededBy(t.Name) is not { } replacing || !enabled.All.Contains(replacing.Code))
+            .ToList();
         return result;
     };
 
@@ -180,13 +210,13 @@ public static class ModuleGate
     /// synect_key_modules query. When the query fails, tools/list shows the core tools only and logs a warning instead of
     /// failing (failures are not cached).
     /// </summary>
-    private static async Task<IReadOnlySet<string>> EnabledModulesAsync(IServiceProvider services, byte[] keyHash, CancellationToken ct)
+    private static async Task<KeyModules> EnabledModulesAsync(IServiceProvider services, byte[] keyHash, CancellationToken ct)
     {
         var cache = services.GetService<ModuleListCache>();
         if (cache?.TryGet(keyHash) is { } cached) return cached;
         try
         {
-            var enabled = await services.GetRequiredService<IKeyModuleResolver>().EnabledModulesAsync(keyHash, ct);
+            var enabled = await services.GetRequiredService<IKeyModuleResolver>().ModulesOfKeyAsync(keyHash, ct);
             cache?.Set(keyHash, enabled);
             return enabled;
         }
@@ -194,7 +224,7 @@ public static class ModuleGate
         {
             services.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Synect.Mcp.Modules.ModuleGate")
                 .LogWarning("tools/list: the modules of the key could not be read ({ErrorType}); only the core tools are listed", ex.GetType().Name);
-            return new HashSet<string>();
+            return KeyModules.None;
         }
     }
 }
@@ -205,12 +235,12 @@ public static class ModuleGate
 /// </summary>
 public sealed class ModuleListCache(TimeProvider time, Microsoft.Extensions.Options.IOptions<McpOptions> options)
 {
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset Until, IReadOnlySet<string> Modules)> _entries = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset Until, KeyModules Modules)> _entries = new(StringComparer.Ordinal);
 
-    public IReadOnlySet<string>? TryGet(byte[] keyHash) =>
+    public KeyModules? TryGet(byte[] keyHash) =>
         _entries.TryGetValue(Convert.ToHexString(keyHash), out var e) && e.Until > time.GetUtcNow() ? e.Modules : null;
 
-    public void Set(byte[] keyHash, IReadOnlySet<string> modules)
+    public void Set(byte[] keyHash, KeyModules modules)
     {
         var ttl = options.Value.ModuleListCache;
         if (ttl <= TimeSpan.Zero) return;

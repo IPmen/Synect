@@ -22,6 +22,9 @@ public sealed class RetailMcpModule : ISynectModule
     public IReadOnlyDictionary<string, string> ToolScopes => new Dictionary<string, string>();
     public IReadOnlyList<AdapterKind> AdapterKinds => [AdapterKind.Retail];
 
+    /// <summary>The 1C goods (stock, prices) are in retail_* for an organization with this module (OneCRetailProjection).</summary>
+    public IReadOnlyList<string> SupersededCoreTools => [Synect.Mcp.Tools.CatalogTools.Goods];
+
     public void ConfigureServices(IServiceCollection services) => services.AddSynectRetail();
 
     private const string Freshness = "Read retail_freshness first: name the pharmacies without data and say \"по N из M аптек\" when a total leaves some out.";

@@ -197,7 +197,7 @@ and a null value of an unknown name is ignored.
 | Attention | `attention` (kind = summary / items), `update_attention_item` (scope `review`; changes only Synect's attention list) |
 | Refresh | `request_data_refresh` (scope `sync_request`) |
 | 1C | `get_1c_documents` (kind = sales / purchase / payment_orders), `get_1c_balances` (kind = settlements / bank_accounts), `compare_with_1c` (kind = bank / didox / bank_balances / counterparty) (see "1C questions and comparison") |
-| 1C catalog | `get_1c_goods`: kind = stock (current stock per item and warehouse: search by name in any spelling, code, article or barcode; warehouse; in stock / out of stock / negative / at most N; price and value at the default price type), kind = summary (per warehouse: positions, out of stock, negative, stock value), kind = prices (current prices of every price type; items without a price). Only current stock and prices: no sales or turnover |
+| 1C catalog | `get_1c_goods`: kind = stock (current stock per item and warehouse: search by name in any spelling, code, article or barcode; warehouse; in stock / out of stock / negative / at most N; price and value at the default price type), kind = summary (per warehouse: positions, out of stock, negative, stock value), kind = prices (current prices of every price type; items without a price). Only current stock and prices: no sales or turnover. For an organization with the retail module the same goods are in the retail tools (docs/retail/onec.md) and `get_1c_goods` is refused there |
 
 Typical questions and the tool for each: [docs/demo-questions.md](docs/demo-questions.md).
 
@@ -742,12 +742,12 @@ PostgreSQL writes: 20 000 records, 26 000 child rows and 20 000 raw objects), th
 (duplicates), the same records under new batch ids 1.4-1.6 s (all unchanged). `Ingest:RateLimit:PackagesPerMinute` must
 be raised for this run (the sender waits for `Retry-After` otherwise).
 
-## 1C catalog for the Mailo bot (stage 8a, catalog part)
+## 1C catalog (stage 8a, catalog part)
 
-The second kind of 1C data: goods and services, prices, warehouses and stock for the Mailo Telegram bot. Changes come every
+The second kind of 1C data: goods and services, prices, warehouses and stock. Changes come every
 minute, a full export once a day. The same receiver, keys, journal, validation, idempotency and raw layer as the
 accounting data above; only the tables and the full-export rule of current-state tables differ. Not in this stage: the
-1C extension, a REST API for Mailo, MCP tools and attention rules for the catalog. Synect never writes to 1C.
+1C extension, MCP tools and attention rules for the catalog. Synect never writes to 1C.
 
 **Tables** (migration `CatalogIngest`; row-level security forced, `tenant_id` first in every index, the common record
 columns of the accounting tables; no foreign keys between 1C records: a price or stock row may arrive before its item, a
@@ -1120,7 +1120,7 @@ timeout, so a genuinely slow query still fails.
 | `Ingest:RateLimit:PackagesPerMinute` | 120 | Packages per ingest key per window (1 min), then 429. Valid keys only; guessing is limited per IP. |
 | `Ingest:RateLimit:FailedAuthPerMinutePerIp` | 20 | Failed ingest authentications per IP per window, then 429. |
 | `Ingest:AccountingStaleAfter` | 48 h | 1C accounting data is stale when its last accepted package is older. Not in appsettings.json on purpose; the former name `Ingest:StaleAfter` is read when this one is not set. |
-| `Ingest:CatalogStaleAfter` | 60 min | The 1C catalog (Mailo bot) is stale when its last accepted package is older. |
+| `Ingest:CatalogStaleAfter` | 60 min | The 1C catalog is stale when its last accepted package is older. |
 | `Ingest:DefaultCurrency` | UZS | Currency of an item without one. **Assumption.** |
 | `Ingest:SourceUtcOffset` | 05:00 | Offset of 1C date-times sent without one. **Assumption.** |
 | `Ingest:MaxTextLength` | 4000 | Longest free text of an item (names, purpose, comment). |

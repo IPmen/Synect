@@ -80,7 +80,9 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         var retail = tools.Where(t => t.Name.StartsWith("retail_", StringComparison.Ordinal)).ToList();
         Assert.Equal(11, retail.Count);
         Assert.All(retail, t => Assert.Contains(RetailText.Rules, t.Description, StringComparison.Ordinal));
-        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length, tools.Count - retail.Count);
+        // Every core tool but get_1c_goods, which the retail module supersedes (its goods are in retail_*).
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length - 1, tools.Count - retail.Count);
+        Assert.DoesNotContain(tools, t => t.Name == "get_1c_goods");
         Assert.All(tools.Except(retail), t => Assert.DoesNotContain("retail_freshness", t.Description ?? "", StringComparison.Ordinal));
         // The shared server instructions name no pharmacy rule and no retail tool.
         var instructions = client.ServerInstructions ?? "";

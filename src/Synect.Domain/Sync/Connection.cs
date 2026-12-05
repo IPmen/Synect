@@ -239,6 +239,7 @@ public static class ConnectionKinds
             Synect.Domain.Retail.RetailSources.CsvImport => "CSV import",
             Synect.Domain.Retail.RetailSources.DemoPharmacy => "Demo pharmacy",
             Synect.Domain.Retail.RetailSources.DemoGrocery => "Demo grocery",
+            Synect.Domain.Retail.RetailSources.OneC => "1C",
             Synect.Domain.Retail.RetailSources.Fom => "FOM",
             _ => code,
         };

@@ -33,6 +33,8 @@ public static class RetailServices
         services.AddOptions<RetailOptions>();
         services.AddScoped<RetailWriter>();
         services.AddScoped<RetailConnectionService>();
+        services.AddScoped<OneCRetailProjection>();
+        services.AddSingleton<OneCRetailSchedule>();
         services.AddScoped<RetailCsvImporter>();
         services.AddScoped<Queries.RetailQueries>();
         services.AddScoped<Queries.RetailSalesQueries>();
@@ -60,6 +62,9 @@ public sealed class RetailOptions
 
     /// <summary>Offset of the business day (Tashkent, UTC+5): "today" of the 30/90-day item state and of retail_load_state.</summary>
     public TimeSpan DayOffset { get; set; } = TimeSpan.FromHours(5);
+
+    /// <summary>After a failed 1C to retail projection, the next try waits this long (OneCRetailProjection).</summary>
+    public TimeSpan OneCProjectionRetryAfter { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
     /// IANA time zone of a pharmacy without its own (retail_branches.timezone): local times of its files and the business

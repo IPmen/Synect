@@ -40,6 +40,25 @@ public sealed class RetailCommands(IServiceProvider services, TenantScopeRunner 
         }
     }
 
+    /// <summary>project-1c-retail --org X: the 1C catalog into the retail model now. Exit code 0 complete, 3 incomplete, 1 not run.</summary>
+    public async Task<int> ProjectOneCAsync(Guid tenantId)
+    {
+        try
+        {
+            var result = await InTenantAsync(tenantId, sp => sp.GetRequiredService<OneCRetailProjection>().RunAsync(CancellationToken.None));
+            if (result.Skipped is { } why) { Console.Error.WriteLine($"Not projected: {why}."); return 1; }
+            var w = result.Write!;
+            Console.WriteLine($"Projected into connection {result.ConnectionId}: inserted {w.Inserted}, updated {w.Updated}, deleted {w.Deleted}, rejected {w.Rejected.Count}, complete {w.IsComplete}.");
+            foreach (var r in w.Rejected.Take(20)) Console.WriteLine($"  rejected {r.Group} {r.Key}: {r.Reason}");
+            return w.IsComplete ? 0 : 3;
+        }
+        catch (RetailWriteRefusedException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
     /// <summary>create-retail-branch --org X --code A1 --name "..." [--connection id --source-ref ref]</summary>
     public async Task<int> CreateBranchAsync(Guid tenantId, CliArgs options)
     {

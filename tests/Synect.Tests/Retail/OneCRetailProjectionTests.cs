@@ -1,0 +1,176 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Synect.Application.Abstractions;
+using Synect.Application.Retail;
+using Synect.Domain.Retail;
+using Synect.Infrastructure.Adapters.Fake;
+using Synect.Tests.Ingest;
+using Synect.Tests.Mcp;
+using Synect.Tests.Postgres;
+
+namespace Synect.Tests.Retail;
+
+/// <summary>
+/// The 1C catalog of an organization in the retail model (OneCRetailProjection): warehouses become points, goods become items
+/// (services left out), stock as 1C has it (zero and negative rows too), prices of the default price type for every point; a
+/// second run changes nothing; a newer catalog package makes it due again. With the retail module, get_1c_goods is hidden and
+/// refused with a pointer to the retail tools, which now answer about the 1C goods.
+/// </summary>
+public sealed class OneCRetailProjectionTests(IngestFixture f) : IClassFixture<IngestFixture>
+{
+    private static readonly DateTimeOffset T = new(2026, 11, 20, 9, 0, 0, TimeSpan.FromHours(5));
+
+    private void RequirePostgres() => Assert.SkipUnless(f.Available, PostgresFixture.SkipReason);
+
+    private static async Task SendAsync(OneCSampleClient c, string entity, params Dictionary<string, object?>[] rows)
+    {
+        var r = await c.SendAsync(c.Envelope(entity, entity + "-" + Guid.NewGuid().ToString("N")[..8], 1, rows));
+        Assert.True((int)r.Status < 300, $"{r.Status}: {r.Body.GetRawText()}");
+        Assert.All(r.Items, i => Assert.NotEqual("rejected", i.Status));
+    }
+
+    private async Task<IngestOrganization> OrganizationWithCatalogAsync()
+    {
+        var org = await f.NewOrganizationAsync("1C retail " + Guid.NewGuid().ToString("N")[..6]);
+        var c = f.Client(org);
+        await SendAsync(c, "categories", OneCSampleClient.Category("cat-med", "Лекарства", null, T));
+        await SendAsync(c, "price_types", OneCSampleClient.PriceType("pt-r", "Розничная", true, T), OneCSampleClient.PriceType("pt-w", "Оптовая", false, T));
+        await SendAsync(c, "warehouses", OneCSampleClient.Warehouse("wh-1", "Аптека Чиланзар", T), OneCSampleClient.Warehouse("wh-c", "Центральный склад", T));
+        await SendAsync(c, "items",
+            OneCSampleClient.CatalogItem("it-1", "Парацетамол 500 мг №10", "cat-med", T, "Goods", OneCSampleClient.Barcode(1)),
+            OneCSampleClient.CatalogItem("it-2", "Ибупрофен 200 мг", "cat-med", T),
+            OneCSampleClient.CatalogItem("it-3", "Витамин C", "cat-med", T),
+            OneCSampleClient.CatalogItem("sv-1", "Доставка", null, T, "Service"));
+        await SendAsync(c, "prices",
+            OneCSampleClient.Price("it-1", "pt-r", 12000m, T), OneCSampleClient.Price("it-1", "pt-w", 10000m, T),
+            OneCSampleClient.Price("it-2", "pt-r", 25000m, T), OneCSampleClient.Price("it-3", "pt-w", 8000m, T));
+        await SendAsync(c, "stock",
+            OneCSampleClient.Stock("it-1", "wh-1", 10m, T), OneCSampleClient.Stock("it-1", "wh-c", 120m, T),
+            OneCSampleClient.Stock("it-2", "wh-1", -2m, T), OneCSampleClient.Stock("it-3", "wh-1", 0m, T),
+            OneCSampleClient.Stock("sv-1", "wh-1", 1m, T));
+        return org;
+    }
+
+    private Task<Guid> ConnectAsync(Guid tenant) =>
+        f.Host.InTenantAsync(tenant, async sp => (await sp.GetRequiredService<RetailConnectionService>()
+            .CreateConnectionAsync(RetailSources.OneC, "1С → розница", enableModule: true, "test", CancellationToken.None)).ConnectionId);
+
+    private Task<OneCRetailProjectionResult> RunAsync(Guid tenant) =>
+        f.Host.InTenantAsync(tenant, sp => sp.GetRequiredService<OneCRetailProjection>().RunAsync(CancellationToken.None));
+
+    private Task<OneCRetailProjectionResult?> RunIfDueAsync(Guid tenant) =>
+        f.Host.InTenantAsync(tenant, sp => sp.GetRequiredService<OneCRetailProjection>().RunIfDueAsync(CancellationToken.None));
+
+    private Task<T> QueryAsync<T>(Guid tenant, Func<ISynectDbContext, Task<T>> read) =>
+        f.Host.InTenantAsync(tenant, sp => { var db = sp.GetRequiredService<ISynectDbContext>(); return db.InTransactionAsync(_ => read(db), CancellationToken.None); });
+
+    [Fact]
+    public async Task The_1c_catalog_becomes_points_items_stock_and_prices_and_a_second_run_changes_nothing()
+    {
+        RequirePostgres();
+        var org = await OrganizationWithCatalogAsync();
+        Assert.Equal("no active retail connection with source 1c", (await RunAsync(org.TenantId)).Skipped);
+        var connection = await ConnectAsync(org.TenantId);
+
+        var first = await RunAsync(org.TenantId);
+        Assert.Null(first.Skipped);
+        Assert.Equal(connection, first.ConnectionId);
+        Assert.True(first.Write!.IsComplete, string.Join("; ", first.Write.Rejected.Select(r => $"{r.Group} {r.Key} {r.Reason}")));
+
+        var branches = await QueryAsync(org.TenantId, db => db.RetailBranches.OrderBy(b => b.Name).ToListAsync());
+        Assert.Equal(["Аптека Чиланзар", "Центральный склад"], branches.Select(b => b.Name));
+        Assert.All(branches, b => Assert.Equal(connection, b.ConnectionId));
+        Assert.Equal(OneCRetailProjection.BranchCode("wh-1"), branches[0].Code);
+        Assert.Equal("wh-1", branches[0].SourceRef);
+
+        var items = await QueryAsync(org.TenantId, db => db.RetailItems.OrderBy(i => i.SourceId).ToListAsync());
+        Assert.Equal(["it-1", "it-2", "it-3"], items.Select(i => i.SourceId)); // the service is not goods
+        Assert.Equal([OneCSampleClient.Barcode(1)], items[0].Barcodes);
+        Assert.Equal("Лекарства", items[0].Category);
+        Assert.Equal(10m, items[0].PackQty); // from the name, like any other source
+
+        var stock = await QueryAsync(org.TenantId, db => db.RetailStock.ToListAsync());
+        Assert.Equal(4, stock.Count);
+        Assert.Contains(stock, s => s.ItemId == items[1].Id && s.Quantity == -2m);
+        Assert.Contains(stock, s => s.ItemId == items[2].Id && s.Quantity == 0m);
+        Assert.Contains(stock, s => s.ItemId == items[0].Id && s.Quantity == 120m && s.BranchId == branches[1].Id);
+        Assert.All(stock, s => { Assert.Equal("", s.Series); Assert.Null(s.ExpiryDate); });
+
+        // Default price type only, the same price at every point; it-3 has a wholesale price only.
+        var prices = await QueryAsync(org.TenantId, db => db.RetailPrices.Where(p => p.ValidTo == null).ToListAsync());
+        Assert.Equal(4, prices.Count);
+        Assert.All(prices.Where(p => p.ItemId == items[0].Id), p => Assert.Equal(1_200_000, p.PriceMinor));
+        Assert.DoesNotContain(prices, p => p.ItemId == items[2].Id);
+
+        var second = await RunAsync(org.TenantId);
+        Assert.Equal(0, second.Write!.Changed);
+    }
+
+    [Fact]
+    public async Task A_newer_catalog_package_makes_the_projection_due_and_it_follows_the_change()
+    {
+        RequirePostgres();
+        var org = await OrganizationWithCatalogAsync();
+        await ConnectAsync(org.TenantId);
+        Assert.NotNull(await RunIfDueAsync(org.TenantId));
+        Assert.Null(await RunIfDueAsync(org.TenantId)); // nothing new from 1C
+
+        await SendAsync(f.Client(org), "stock", OneCSampleClient.Stock("it-1", "wh-1", 7m, T.AddHours(1)));
+        await SendAsync(f.Client(org), "prices", OneCSampleClient.Price("it-1", "pt-r", 13000m, T.AddHours(1)));
+        var due = await RunIfDueAsync(org.TenantId);
+        Assert.NotNull(due);
+        Assert.True(due.Write!.IsComplete);
+
+        var paracetamol = await QueryAsync(org.TenantId, db => db.RetailItems.SingleAsync(i => i.SourceId == "it-1"));
+        var chilanzar = OneCRetailProjection.BranchCode("wh-1");
+        var row = await QueryAsync(org.TenantId, db => db.RetailStock.SingleAsync(s => s.ItemId == paracetamol.Id && s.BranchId == db.RetailBranches.Single(b => b.Code == chilanzar).Id));
+        Assert.Equal(7m, row.Quantity);
+        var history = await QueryAsync(org.TenantId, db => db.RetailPrices.Where(p => p.ItemId == paracetamol.Id).OrderBy(p => p.ValidFrom).ToListAsync());
+        Assert.Contains(history, p => p.PriceMinor == 1_200_000 && p.ValidTo != null);
+        Assert.Contains(history, p => p.PriceMinor == 1_300_000 && p.ValidTo == null);
+    }
+
+    [Fact]
+    public async Task With_the_retail_module_get_1c_goods_is_hidden_and_refused_and_retail_stock_answers()
+    {
+        RequirePostgres();
+        var org = await OrganizationWithCatalogAsync();
+        var key = await f.CreateMcpKeyAsync(org.TenantId);
+        await using (var before = await McpFixtureClient(key))
+            Assert.Contains(await before.ListToolsAsync(), t => t.Name == "get_1c_goods");
+
+        await ConnectAsync(org.TenantId);
+        await RunAsync(org.TenantId);
+
+        await using var client = await McpFixtureClient(key);
+        var tools = await client.ListToolsAsync();
+        Assert.DoesNotContain(tools, t => t.Name == "get_1c_goods");
+        Assert.Contains(tools, t => t.Name == "retail_stock");
+
+        var (refused, raw) = await McpFixture.CallAsync(client, "get_1c_goods", new { kind = "stock" });
+        Assert.True(raw.IsError);
+        Assert.Equal("use_module_tools", refused.GetProperty("error").GetProperty("code").GetString());
+        Assert.Contains("retail_stock", refused.GetProperty("error").GetProperty("message").GetString());
+
+        var (stock, stockRaw) = await McpFixture.CallAsync(client, "retail_stock", new { item = "paratsetamol" });
+        Assert.True(stockRaw.IsError != true, stock.GetRawText());
+        var rows = stock.GetProperty("data").GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(2, rows.Count); // Chilanzar and the central warehouse
+        Assert.Contains("Пара", System.Text.RegularExpressions.Regex.Unescape(rows[0].GetRawText()));
+    }
+
+    private async Task<ModelContextProtocol.Client.McpClient> McpFixtureClient(Synect.Application.Access.CreatedApiKey key)
+    {
+        // A fresh Api per call: tools/list caches the modules of a key (Mcp:ModuleListCache) in the Api process.
+        var api = f.CreateApi(("Mcp:ModuleListCache", "00:00:00"));
+        var http = api.CreateClient();
+        var transport = new ModelContextProtocol.Client.HttpClientTransport(new ModelContextProtocol.Client.HttpClientTransportOptions
+        {
+            Endpoint = new Uri(http.BaseAddress!, "/mcp"),
+            TransportMode = ModelContextProtocol.Client.HttpTransportMode.StreamableHttp,
+            AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + key.Key },
+        }, http, null, true);
+        return await ModelContextProtocol.Client.McpClient.CreateAsync(transport);
+    }
+}

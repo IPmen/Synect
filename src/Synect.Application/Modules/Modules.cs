@@ -36,6 +36,19 @@ public interface ISynectModule
     /// tools keep theirs in AnswerFormats.ByTool.
     /// </summary>
     IReadOnlyDictionary<string, ModuleAnswerFormat> AnswerFormats => new Dictionary<string, ModuleAnswerFormat>();
+
+    /// <summary>
+    /// Core tools whose data this module shows in its own model for an organization that has it (e.g. retail shows the 1C
+    /// goods): hidden from tools/list when EVERY organization of the key has the module, and refused for such an organization
+    /// with a pointer to the module's tools, so that the model never reads the same goods through two tools. None by default.
+    /// </summary>
+    IReadOnlyList<string> SupersededCoreTools => [];
+}
+
+/// <summary>Modules of an API key's organizations: enabled for at least one (<see cref="Any"/>) and for every one (<see cref="All"/>).</summary>
+public sealed record KeyModules(IReadOnlySet<string> Any, IReadOnlySet<string> All)
+{
+    public static readonly KeyModules None = new(new HashSet<string>(), new HashSet<string>());
 }
 
 /// <summary>
@@ -50,6 +63,13 @@ public interface IKeyModuleResolver
 {
     /// <summary>Codes of the modules enabled for at least one organization of the key.</summary>
     Task<IReadOnlySet<string>> EnabledModulesAsync(byte[] keyHash, CancellationToken ct);
+
+    /// <summary>
+    /// Modules enabled for at least one and for every organization of the key. The default knows only the first (every
+    /// organization: none), which never hides a core tool.
+    /// </summary>
+    async Task<KeyModules> ModulesOfKeyAsync(byte[] keyHash, CancellationToken ct) =>
+        new(await EnabledModulesAsync(keyHash, ct), new HashSet<string>());
 }
 
 /// <summary>
