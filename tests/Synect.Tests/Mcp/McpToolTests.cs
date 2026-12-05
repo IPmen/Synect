@@ -327,6 +327,9 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
     [InlineData("matches", """{"kind":"details","match_id":"00000000-0000-0000-0000-000000000001","inn":"301000001"}""", "'inn' does not apply to kind = details")]
     [InlineData("matches", """{"kind":"multi_document","from":"2026-10-01","to":"2026-10-31","match_id":"00000000-0000-0000-0000-000000000001"}""", "'match_id' does not apply to kind = multi_document")]
     [InlineData("document_payment_status", """{"kind":"overdue","from":"2026-10-01","to":"2026-10-31"}""", "must be one of: paid, unpaid, partial")]
+    [InlineData("compare_with_1c", """{"kind":"bank","from":"2026-10-01","to":"2026-10-31","kinds":"missing_in_1c"}""", "Unknown parameter for compare_with_1c: 'kinds'. Accepted parameters: ")]
+    [InlineData("get_cash_flow", """{"form":"2026-10-01","to":"2026-10-31","grup_by":"day"}""", "Unknown parameters for get_cash_flow: 'form', 'grup_by'.")]
+    [InlineData("bank_balances", """{"acount":"1234"}""", "Unknown parameter for bank_balances: 'acount'")]
     public async Task Invalid_arguments_give_clear_english_errors(string tool, string args, string expected)
     {
         RequirePostgres();
@@ -336,6 +339,23 @@ public class McpToolTests(McpFixture f) : IClassFixture<McpFixture>
         Assert.Equal("invalid_argument", body.GetProperty("error").GetProperty("code").GetString());
         Assert.Contains(expected, body.GetProperty("error").GetProperty("message").GetString());
         Assert.True(body.GetProperty("notes").GetArrayLength() > 0);
+    }
+
+    [Fact]
+    public async Task Unknown_parameters_are_refused_before_the_tool_runs_but_null_ones_and_organization_are_not()
+    {
+        RequirePostgres();
+        await using var client = await f.ClientAsync(f.KeyA);
+        var (ok, okRaw) = await McpFixture.CallAsync(client, "get_cash_flow",
+            JsonDocument.Parse("""{"from":"2026-10-01","to":"2026-10-31","old_name":null}""").RootElement);
+        Assert.True(okRaw.IsError != true, ok.GetRawText());
+
+        var (refused, raw) = await McpFixture.CallAsync(client, "get_cash_flow",
+            JsonDocument.Parse("""{"from":"2026-10-01","to":"2026-10-31","old\u0007name":"x"}""").RootElement);
+        Assert.True(raw.IsError);
+        var message = refused.GetProperty("error").GetProperty("message").GetString()!;
+        Assert.Contains("'oldname'", message);
+        Assert.Contains("organization", message);
     }
 
     [Fact]

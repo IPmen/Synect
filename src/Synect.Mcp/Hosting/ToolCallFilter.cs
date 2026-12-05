@@ -63,6 +63,12 @@ public static class ToolCallFilter
                 return result;
             }
 
+            if (UnknownArguments(context.MatchedPrimitive as McpServerTool, context.Params?.Arguments) is { } unknown)
+            {
+                result = runner.Error(tool, ToolGroup.None, null, ToolErrorCodes.InvalidArgument, unknown);
+                return result;
+            }
+
             var resolution = await services.GetRequiredService<OrganizationScopeResolver>()
                 .ResolveAsync(tool, id, context.Params?.Arguments, cancellationToken);
             caller.Available = resolution.Available;
@@ -112,6 +118,41 @@ public static class ToolCallFilter
             await WriteAuditAsync(services, id, caller, tool, parameters, started, stopwatch.Elapsed, rows, status, error);
         }
     };
+
+    /// <summary>
+    /// Refuses arguments the tool does not declare (a misspelled or renamed parameter would otherwise be dropped by the
+    /// binder and the call would silently answer without that filter). Allowed: the properties of the tool's own input
+    /// schema and 'organization' (added to every tool by <see cref="OrganizationParameter"/>). Null values are ignored:
+    /// they change nothing. Null when every argument is known or the tool is not known here.
+    /// </summary>
+    public static string? UnknownArguments(McpServerTool? tool, IDictionary<string, JsonElement>? arguments)
+    {
+        if (tool is null || arguments is null || arguments.Count == 0) return null;
+        var known = Declared(tool.ProtocolTool.InputSchema);
+        var unknown = arguments
+            .Where(a => a.Value.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+            .Select(a => a.Key)
+            .Where(name => name != OrganizationScopeResolver.ArgumentName && !known.Contains(name))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (unknown.Count == 0) return null;
+        var accepted = known.Append(OrganizationScopeResolver.ArgumentName).Distinct().Order(StringComparer.Ordinal);
+        return $"Unknown parameter{(unknown.Count == 1 ? "" : "s")} for {tool.ProtocolTool.Name}: " +
+               string.Join(", ", unknown.Select(n => $"'{Echo(n)}'")) + ". Accepted parameters: " + string.Join(", ", accepted) +
+               ". Call again with the accepted names only.";
+    }
+
+    private static HashSet<string> Declared(JsonElement schema) =>
+        schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
+            ? properties.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
+
+    /// <summary>The name as sent, cut and without control characters (it is the caller's text).</summary>
+    private static string Echo(string name)
+    {
+        var clean = new string(name.Where(c => !char.IsControl(c)).Take(64).ToArray());
+        return name.Length > 64 ? clean + "…" : clean;
+    }
 
     /// <summary>
     /// One tool_audit_log row per organization the call worked with; for a single-organization key whose call was refused

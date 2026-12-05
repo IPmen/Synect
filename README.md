@@ -182,6 +182,9 @@ Every answer of a tool other than the attention tools also has an `attention` bl
 attention with kind = items" at most once per API key per `Attention:ReminderInterval` (30 min; in memory, per Api process).
 Errors are answers with `isError: true` and `error.code`: `invalid_argument`, `timeout`, `forbidden`, `rate_limited`,
 `internal_error`.
+An argument the tool does not declare (a misspelled or old parameter name) is refused with `invalid_argument`, which
+names it and lists the accepted parameters, instead of being dropped silently; `organization` is accepted by every tool,
+and a null value of an unknown name is ignored.
 
 | Group | Tools (analytics method) |
 |---|---|
