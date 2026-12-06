@@ -209,6 +209,37 @@ public sealed class OneCRetailProjectionTests(IngestFixture f) : IClassFixture<I
         Assert.DoesNotContain("S-NEW", text); // expires in 400 days
     }
 
+    [Fact]
+    public async Task The_pharmacy_series_sample_keeps_the_quantities_and_gives_the_expiring_stock_report_rows()
+    {
+        RequirePostgres();
+        var org = await f.NewOrganizationAsync("1C pharmacy series " + Guid.NewGuid().ToString("N")[..6]);
+        var steps = new OneCSampleScenarios(f.Client(org));
+        await steps.PharmacyAsync();
+        var before = await QueryAsync(org.TenantId, db => db.CatalogStock.Where(s => !s.IsDeleted)
+            .GroupBy(s => new { s.ItemRef, s.WarehouseRef }).Select(g => new { g.Key.ItemRef, g.Key.WarehouseRef, Q = g.Sum(s => s.Quantity) }).ToListAsync());
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5));
+        await steps.PharmacySeriesAsync(today);
+        Assert.All(steps.Steps, s => Assert.True(s.Ok, $"{s.Name}: {s.Actual}"));
+
+        var after = await QueryAsync(org.TenantId, db => db.CatalogStock.Where(s => !s.IsDeleted).ToListAsync());
+        Assert.Equal(before.ToDictionary(x => (x.ItemRef, x.WarehouseRef), x => x.Q),
+            after.GroupBy(s => (s.ItemRef, s.WarehouseRef)).ToDictionary(g => g.Key, g => g.Sum(s => s.Quantity)));
+        Assert.All(after.Where(s => s.Quantity > 0), s => Assert.NotNull(s.ExpiryDate));
+        Assert.Contains(after, s => s.ExpiryDate < today);
+        Assert.Contains(after, s => s.ExpiryDate >= today && s.ExpiryDate <= today.AddDays(90));
+
+        await ConnectAsync(org.TenantId);
+        Assert.True((await RunAsync(org.TenantId)).Write!.IsComplete);
+        var key = await f.CreateMcpKeyAsync(org.TenantId);
+        await using var client = await McpFixtureClient(key);
+        var (expiring, raw) = await McpFixture.CallAsync(client, "retail_expiring_stock", new { within_days = 90 });
+        Assert.True(raw.IsError != true, expiring.GetRawText());
+        var text = System.Text.RegularExpressions.Regex.Unescape(expiring.GetRawText());
+        Assert.Contains("expired", text);
+        Assert.DoesNotContain("No expiry dates in the stock of", text);
+    }
+
     private async Task<ModelContextProtocol.Client.McpClient> McpFixtureClient(Synect.Application.Access.CreatedApiKey key)
     {
         // A fresh Api per call: tools/list caches the modules of a key (Mcp:ModuleListCache) in the Api process.

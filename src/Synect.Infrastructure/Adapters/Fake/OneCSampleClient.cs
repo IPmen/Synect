@@ -442,10 +442,54 @@ public sealed class OneCSampleScenarios(OneCSampleClient client)
         await StepAsync("pharmacy: prices", "accepted", client.Envelope("prices", b + "-p", 1, prices), r => r.Int("rejected") == 0, ct: ct);
         var stock = goods.SelectMany((_, i) => warehouses.Select((_, w) =>
         {
-            var quantity = w == 3 ? 40m + i * 5 % 160 : (i * 7 + w * 13) % 60 - 5;   // pharmacies: a few negative, zero and low rows
+            var quantity = PharmacyQuantity(i, w);
             return OneCSampleClient.Stock($"ph-it-{i}", $"ph-wh-{w}", quantity, at, reserved: w < 3 && quantity > 10 ? 1m : null);
         }));
         await StepAsync("pharmacy: stock", "accepted", client.Envelope("stock", b + "-s", 1, stock), r => r.Int("rejected") == 0, ct: ct);
+    }
+
+    private const int PharmacyGoods = 36;
+    private const int PharmacyWarehouses = 4;
+
+    /// <summary>Stock of item i in warehouse w of <see cref="PharmacyAsync"/>: pharmacies have a few negative, zero and low rows.</summary>
+    private static decimal PharmacyQuantity(int i, int w) => w == 3 ? 40m + i * 5 % 160 : (i * 7 + w * 13) % 60 - 5;
+
+    /// <summary>
+    /// The stock of <see cref="PharmacyAsync"/> again, as a FULL export by series with expiry dates («Годен до»), as the 1C
+    /// extension sends it when the base keeps stock by series: the same quantity per item and warehouse, split into an older and
+    /// a newer series; about one row in ten expired, some expiring within 90 days, the rest in a year or more. Zero and negative
+    /// rows stay without series. Expiry dates count from <paramref name="today"/>, so the expiring-stock report always has rows.
+    /// The rows without series of the earlier export are removed by the full export.
+    /// </summary>
+    public async Task PharmacySeriesAsync(DateOnly today, CancellationToken ct = default)
+    {
+        var at = new DateTimeOffset(today.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(5));
+        var b = "pharmacy-series-" + _run;
+        var rows = new List<Dictionary<string, object?>>();
+        for (var i = 0; i < PharmacyGoods; i++)
+            for (var w = 0; w < PharmacyWarehouses; w++)
+            {
+                var quantity = PharmacyQuantity(i, w);
+                if (quantity <= 0) { rows.Add(OneCSampleClient.Stock($"ph-it-{i}", $"ph-wh-{w}", quantity, at)); continue; }
+                string Series(char n) => $"{(char)('A' + i % 26)}{w}{i:00}{n}";
+                var k = (i * 5 + w * 3) % 10;
+                var newer = today.AddDays(300 + (i * 37 + w * 11) % 500);
+                (int Days, decimal Share)? older = k switch
+                {
+                    0 => (-10 - i % 20, 1m),    // the whole stock expired
+                    1 => (15 + i % 15, 0.4m),   // expires within a month
+                    2 => (45 + i % 40, 0.3m),   // within 90 days
+                    3 => (120 + i % 60, 0.5m),  // beyond 90 days
+                    _ => null,
+                };
+                if (older is not { } o) { rows.Add(OneCSampleClient.Stock($"ph-it-{i}", $"ph-wh-{w}", quantity, at, series: Series('1'), expiryDate: newer)); continue; }
+                var first = Math.Max(1m, Math.Round(quantity * o.Share));
+                rows.Add(OneCSampleClient.Stock($"ph-it-{i}", $"ph-wh-{w}", first, at, series: Series('0'), expiryDate: today.AddDays(o.Days)));
+                if (quantity - first > 0)
+                    rows.Add(OneCSampleClient.Stock($"ph-it-{i}", $"ph-wh-{w}", quantity - first, at, series: Series('1'), expiryDate: newer));
+            }
+        await StepAsync($"pharmacy: stock by series ({rows.Count} rows, full export)", "accepted",
+            client.Envelope("stock", b + "-s", 1, rows, "full", b, true), r => r.Int("rejected") == 0, ct: ct);
     }
 
     public sealed record CatalogMinuteResult(int Packages, int Items, int Accepted, int Unchanged, int Rejected, TimeSpan P50, TimeSpan P95, TimeSpan Max);
