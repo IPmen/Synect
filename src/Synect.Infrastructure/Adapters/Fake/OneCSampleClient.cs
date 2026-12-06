@@ -472,7 +472,7 @@ public sealed class OneCSampleScenarios(OneCSampleClient client)
                 var quantity = PharmacyQuantity(i, w);
                 if (quantity <= 0) { rows.Add(OneCSampleClient.Stock($"ph-it-{i}", $"ph-wh-{w}", quantity, at)); continue; }
                 string Series(char n) => $"{(char)('A' + i % 26)}{w}{i:00}{n}";
-                var k = (i * 5 + w * 3) % 10;
+                var k = (i * 7 + w * 3) % 10;
                 var newer = today.AddDays(300 + (i * 37 + w * 11) % 500);
                 (int Days, decimal Share)? older = k switch
                 {
