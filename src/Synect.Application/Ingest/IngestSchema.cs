@@ -81,6 +81,12 @@ public sealed record IngestField(string Name, string Column, IngestFieldType Typ
     /// <summary>Value of the column when the item does not carry the field.</summary>
     public IngestFieldDefault Default { get; init; }
 
+    /// <summary>
+    /// An optional key field added to a key later (catalog_stock.series): when missing it adds nothing to the key text, so
+    /// the keys of rows without it stay what they were before (full-export journals, removed-row logs).
+    /// </summary>
+    public bool KeyOnlyWhenPresent { get; init; }
+
     /// <summary>PostgreSQL type of the column, used in jsonb_to_recordset.</summary>
     public string PgType => Type switch
     {
@@ -357,11 +363,14 @@ public static class IngestSchema
         },
         new()
         {
-            Name = "stock", Table = "catalog_stock", KeyFields = ["item_ref", "warehouse_ref"], Group = IngestDataGroup.Catalog,
+            // One row per item, warehouse and series (batch); stock without series accounting has no series (NULL).
+            Name = "stock", Table = "catalog_stock", KeyFields = ["item_ref", "warehouse_ref", "series"], Group = IngestDataGroup.Catalog,
             CurrentState = true,
             Fields = Balance(
                 F("item_ref", IngestFieldType.Ref, true, "nomenclature_ref", "product_ref"),
                 F("warehouse_ref", IngestFieldType.Ref, true, "store_ref", "warehouse"),
+                F("series", IngestFieldType.Code, false, "series_number", "batch", "lot", "serial") with { KeyOnlyWhenPresent = true },
+                F("expiry_date", IngestFieldType.Date, false, "best_before", "expires_at", "shelf_life_date", "valid_until"),
                 F("quantity", IngestFieldType.Decimal, true, "qty", "balance", "on_hand"),
                 F("reserved", IngestFieldType.Decimal, false, "reserve", "reserved_qty"),
                 F("as_of", IngestFieldType.Timestamp, false, "as_of_time", "period", "stock_at") with { Default = IngestFieldDefault.ExportedAt }),

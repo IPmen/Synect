@@ -2598,6 +2598,10 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnName("content_hash")
                         .IsFixedLength();
 
+                    b.Property<DateOnly?>("ExpiryDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expiry_date");
+
                     b.Property<string>("Extra")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -2645,6 +2649,11 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("schema_version");
 
+                    b.Property<string>("Series")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("series");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -2658,9 +2667,11 @@ namespace Synect.Infrastructure.Persistence.Migrations
                     b.HasKey("TenantId", "Id")
                         .HasName("pk_catalog_stock");
 
-                    b.HasIndex("TenantId", "ItemRef", "WarehouseRef")
+                    b.HasIndex("TenantId", "ItemRef", "WarehouseRef", "Series")
                         .IsUnique()
-                        .HasDatabaseName("ix_catalog_stock_tenant_id_item_ref_warehouse_ref");
+                        .HasDatabaseName("ix_catalog_stock_tenant_id_item_ref_warehouse_ref_series");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "ItemRef", "WarehouseRef", "Series"), false);
 
                     b.ToTable("catalog_stock", (string)null);
                 });

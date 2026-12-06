@@ -76,10 +76,12 @@ internal sealed class CatalogStockConfiguration : IEntityTypeConfiguration<Catal
         b.ConfigureRecord("catalog_stock");
         b.Property(e => e.ItemRef).HasMaxLength(AccountingRecordConfiguration.RefLength);
         b.Property(e => e.WarehouseRef).HasMaxLength(AccountingRecordConfiguration.RefLength);
+        b.Property(e => e.Series).HasMaxLength(AccountingRecordConfiguration.NumberLength);
         b.Property(e => e.Quantity).HasColumnType("numeric(28,6)");
         b.Property(e => e.Reserved).HasColumnType("numeric(28,6)");
-        // Current state: one row per item and warehouse; also the lookup of an item's stock (item_ref leads).
-        b.HasIndex(e => new { e.TenantId, e.ItemRef, e.WarehouseRef }).IsUnique();
+        // Current state: one row per item, warehouse and series (NULL when 1C keeps no series: NULLS NOT DISTINCT keeps it
+        // unique); also the lookup of an item's stock (item_ref leads).
+        b.HasIndex(e => new { e.TenantId, e.ItemRef, e.WarehouseRef, e.Series }).IsUnique().AreNullsDistinct(false);
     }
 }
 

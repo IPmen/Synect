@@ -69,10 +69,10 @@ public sealed class CatalogQueries(AnalyticsContext ctx)
         {
             var priceType = await DefaultPriceTypeAsync(token);
             var limit = ctx.Limit(page);
-            var sql = new Sql().Raw("""
+            var sql = new Sql().Raw($"""
                 select s.item_ref, i.code, i.article, coalesce(i.name, s.item_ref) as name, i.unit, c.name as category,
                        s.warehouse_ref, w.name as warehouse, s.quantity, s.reserved, s.as_of, p.price_minor, p.currency as price_currency
-                from catalog_stock s
+                from {StockByWarehouse} s
                 left join catalog_items i on i.tenant_id = s.tenant_id and i.ref = s.item_ref
                 left join catalog_categories c on c.tenant_id = i.tenant_id and c.ref = i.category_ref and not c.is_deleted
                 left join catalog_warehouses w on w.tenant_id = s.tenant_id and w.ref = s.warehouse_ref
@@ -108,8 +108,8 @@ public sealed class CatalogQueries(AnalyticsContext ctx)
         ctx.RunAsync(async token =>
         {
             var priceType = await DefaultPriceTypeAsync(token);
-            const string From = """
-                from catalog_stock s
+            const string From = $"""
+                from {StockByWarehouse} s
                 left join catalog_items i on i.tenant_id = s.tenant_id and i.ref = s.item_ref
                 left join catalog_warehouses w on w.tenant_id = s.tenant_id and w.ref = s.warehouse_ref
                 left join catalog_prices p on p.tenant_id = s.tenant_id and p.item_ref = s.item_ref and not p.is_deleted and p.price_type_ref =
@@ -221,6 +221,16 @@ public sealed class CatalogQueries(AnalyticsContext ctx)
         if (key.Length > 0) sql.Raw(" or strpos(i.search_name, ").P(key).Raw(") > 0");
         sql.Raw(")");
     }
+
+    /// <summary>
+    /// Current stock per item and warehouse: 1C may send it by series (one row per batch); the catalog answers per item and
+    /// warehouse, so the series rows are added up (deleted rows left out). is_deleted is false by construction.
+    /// </summary>
+    private const string StockByWarehouse = """
+        (select tenant_id, item_ref, warehouse_ref, sum(quantity) as quantity, sum(reserved) as reserved, max(as_of) as as_of,
+                false as is_deleted
+         from catalog_stock where not is_deleted group by tenant_id, item_ref, warehouse_ref)
+        """;
 
     private void ActiveStock(Sql sql) =>
         sql.Raw(" where s.tenant_id = ").P(ctx.TenantId).Raw(" and not s.is_deleted and (i.ref is null or (not i.is_deleted and not i.is_archived))");

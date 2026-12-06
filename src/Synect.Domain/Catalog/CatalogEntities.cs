@@ -86,6 +86,13 @@ public class CatalogStock : AccountingRecordBase
 {
     public string ItemRef { get; set; } = string.Empty;
     public string WarehouseRef { get; set; } = string.Empty;
+
+    /// <summary>Series (batch) number when 1C keeps stock by series; null otherwise. Part of the key.</summary>
+    public string? Series { get; set; }
+
+    /// <summary>Expiry date of the series («Годен до»), when 1C sends it.</summary>
+    public DateOnly? ExpiryDate { get; set; }
+
     public decimal Quantity { get; set; }
     public decimal? Reserved { get; set; }
 

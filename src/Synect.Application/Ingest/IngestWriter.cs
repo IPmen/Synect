@@ -38,9 +38,11 @@ public sealed class IngestWriter(ISynectDbContext db)
     public static string KeyExpression(IngestEntitySpec spec, string alias)
     {
         if (spec.HasRef) return $"{alias}.ref";
-        return string.Join(" || chr(31) || ", spec.Keys.Select(k => k.Type == IngestFieldType.Date
+        var always = spec.Keys.Where(k => !k.KeyOnlyWhenPresent).Select(k => k.Type == IngestFieldType.Date
             ? $"coalesce(to_char({alias}.{k.Column}, 'YYYY-MM-DD'), '')"
-            : $"coalesce({alias}.{k.Column}::text, '')"));
+            : $"coalesce({alias}.{k.Column}::text, '')");
+        var optional = spec.Keys.Where(k => k.KeyOnlyWhenPresent).Select(k => $"coalesce(chr(31) || {alias}.{k.Column}::text, '')");
+        return string.Join(" || chr(31) || ", always) + string.Concat(optional.Select(o => " || " + o));
     }
 
     private static string KeyJoin(IngestEntitySpec spec, string t, string k) =>

@@ -190,11 +190,18 @@ public sealed class OneCSampleClient(HttpClient http, string key, string organiz
         ["currency"] = "UZS", ["effective_from"] = "2026-11-01", ["modified_at"] = At(modified),
     };
 
-    public static Dictionary<string, object?> Stock(string itemRef, string warehouseRef, decimal quantity, DateTimeOffset modified, decimal? reserved = null) => new()
+    public static Dictionary<string, object?> Stock(string itemRef, string warehouseRef, decimal quantity, DateTimeOffset modified, decimal? reserved = null,
+        string? series = null, DateOnly? expiryDate = null)
     {
-        ["item_ref"] = itemRef, ["warehouse_ref"] = warehouseRef, ["quantity"] = quantity, ["reserved"] = reserved,
-        ["as_of"] = At(modified), ["modified_at"] = At(modified),
-    };
+        var row = new Dictionary<string, object?>
+        {
+            ["item_ref"] = itemRef, ["warehouse_ref"] = warehouseRef, ["quantity"] = quantity, ["reserved"] = reserved,
+            ["as_of"] = At(modified), ["modified_at"] = At(modified),
+        };
+        if (series is not null) row["series"] = series;
+        if (expiryDate is { } d) row["expiry_date"] = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return row;
+    }
 
     /// <summary>A valid synthetic EAN-13-like barcode (13 digits) for sample number <paramref name="n"/>.</summary>
     public static string Barcode(int n) => (4_780_000_000_000L + n).ToString(CultureInfo.InvariantCulture);

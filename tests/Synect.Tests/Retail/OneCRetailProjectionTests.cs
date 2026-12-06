@@ -160,6 +160,55 @@ public sealed class OneCRetailProjectionTests(IngestFixture f) : IClassFixture<I
         Assert.Contains("Пара", System.Text.RegularExpressions.Regex.Unescape(rows[0].GetRawText()));
     }
 
+    [Fact]
+    public async Task Stock_by_series_with_expiry_dates_reaches_the_retail_model_and_the_1c_catalog_adds_the_series_up()
+    {
+        RequirePostgres();
+        var org = await OrganizationWithCatalogAsync();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        // Paracetamol at Chilanzar by series: two batches replace the row without series (a full export of the warehouse).
+        var c = f.Client(org);
+        var full = c.Envelope("stock", "st-series-" + Guid.NewGuid().ToString("N")[..8], 1, new[]
+        {
+            OneCSampleClient.Stock("it-1", "wh-1", 6m, T.AddHours(1), series: "S-OLD", expiryDate: today.AddDays(20)),
+            OneCSampleClient.Stock("it-1", "wh-1", 4m, T.AddHours(1), series: "S-NEW", expiryDate: today.AddDays(400)),
+            OneCSampleClient.Stock("it-2", "wh-1", 3m, T.AddHours(1)),
+            OneCSampleClient.Stock("it-1", "wh-c", 120m, T.AddHours(1)),
+        }, "full", "S-" + Guid.NewGuid().ToString("N")[..8], true);
+        var r = await c.SendAsync(full);
+        Assert.True((int)r.Status < 300, $"{r.Status}: {r.Body.GetRawText()}");
+        Assert.All(r.Items, i => Assert.NotEqual("rejected", i.Status));
+
+        var stored = await QueryAsync(org.TenantId, db => db.CatalogStock.Where(s => !s.IsDeleted && s.ItemRef == "it-1" && s.WarehouseRef == "wh-1").OrderBy(s => s.Series).ToListAsync());
+        Assert.Equal(["S-NEW", "S-OLD"], stored.Select(s => s.Series));
+        Assert.Equal(today.AddDays(20), stored[1].ExpiryDate);
+
+        // The 1C catalog answers per item and warehouse: the series add up.
+        var key = await f.CreateMcpKeyAsync(org.TenantId);
+        await using (var before = await McpFixtureClient(key))
+        {
+            var (goods, raw) = await McpFixture.CallAsync(before, "get_1c_goods", new { kind = "stock", search = "Парацетамол", warehouse = "Чиланзар" });
+            Assert.True(raw.IsError != true, goods.GetRawText());
+            var rows = goods.GetProperty("data").GetProperty("stock").EnumerateArray().ToList();
+            Assert.Single(rows);
+            Assert.Equal(10m, rows[0].GetProperty("quantity").GetDecimal());
+        }
+
+        await ConnectAsync(org.TenantId);
+        Assert.True((await RunAsync(org.TenantId)).Write!.IsComplete);
+        var paracetamol = await QueryAsync(org.TenantId, db => db.RetailItems.SingleAsync(i => i.SourceId == "it-1"));
+        var batches = await QueryAsync(org.TenantId, db => db.RetailStock.Where(s => s.ItemId == paracetamol.Id && s.Series != "").OrderBy(s => s.Series).ToListAsync());
+        Assert.Equal(["S-NEW", "S-OLD"], batches.Select(b => b.Series));
+        Assert.Equal([today.AddDays(400), today.AddDays(20)], batches.Select(b => b.ExpiryDate!.Value));
+
+        await using var client = await McpFixtureClient(key);
+        var (expiring, expRaw) = await McpFixture.CallAsync(client, "retail_expiring_stock", new { within_days = 90 });
+        Assert.True(expRaw.IsError != true, expiring.GetRawText());
+        var text = System.Text.RegularExpressions.Regex.Unescape(expiring.GetRawText());
+        Assert.Contains("S-OLD", text);
+        Assert.DoesNotContain("S-NEW", text); // expires in 400 days
+    }
+
     private async Task<ModelContextProtocol.Client.McpClient> McpFixtureClient(Synect.Application.Access.CreatedApiKey key)
     {
         // A fresh Api per call: tools/list caches the modules of a key (Mcp:ModuleListCache) in the Api process.

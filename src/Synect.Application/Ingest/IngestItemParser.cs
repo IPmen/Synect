@@ -175,7 +175,9 @@ public sealed class IngestItemParser
     }
 
     public string BuildKey(IReadOnlyDictionary<string, object?> values) =>
-        string.Join(KeySeparator, _spec.Keys.Select(k => values.TryGetValue(k.Column, out var v) ? Format(v) : ""));
+        string.Join(KeySeparator, _spec.Keys.Where(k => !k.KeyOnlyWhenPresent).Select(k => values.TryGetValue(k.Column, out var v) ? Format(v) : ""))
+        + string.Concat(_spec.Keys.Where(k => k.KeyOnlyWhenPresent && values.GetValueOrDefault(k.Column) is not null)
+            .Select(k => KeySeparator + Format(values[k.Column])));
 
     /// <summary>Key text of a value; the SQL side builds the same text (see IngestWriter.KeyExpression).</summary>
     public static string Format(object? value) => value switch

@@ -27,8 +27,9 @@ public sealed record OneCRetailProjectionResult(Guid? ConnectionId, string? Skip
 /// source_ref = the ref; a deleted warehouse becomes inactive.</item>
 /// <item>Goods (item_type Goods or unknown) become items with source_id = the 1C ref, barcodes, unit and category name;
 /// services are left out; an archived or deleted item is marked deleted.</item>
-/// <item>Stock: one snapshot per warehouse with stock rows, quantity as 1C has it (may be negative), no series or expiry (the
-/// 1C extension does not send them). A warehouse without stock rows sends no snapshot: its last stock stays.</item>
+/// <item>Stock: one snapshot per warehouse with stock rows, quantity as 1C has it (may be negative), with the series and its
+/// expiry date when 1C sends stock by series (otherwise one row per item without them). A warehouse without stock rows sends
+/// no snapshot: its last stock stays.</item>
 /// <item>Prices: of the default price type only (1C prices are common to every warehouse, so each point gets the same
 /// price); valid from the time Synect received the price.</item>
 /// <item>1C sends no receipts: the retail sales of such a connection stay empty.</item>
@@ -153,11 +154,11 @@ public sealed class OneCRetailProjection(
         {
             if (!activeCodes.TryGetValue(group.Key, out var code)) { skipped += group.Count(); continue; }
             var rows = new List<RetailStockRow>();
-            foreach (var s in group.OrderBy(s => s.ItemRef, StringComparer.Ordinal))
+            foreach (var s in group.OrderBy(s => s.ItemRef, StringComparer.Ordinal).ThenBy(s => s.Series, StringComparer.Ordinal))
             {
                 if (services.Contains(s.ItemRef)) continue;
                 if (!known.Contains(s.ItemRef)) { skipped++; continue; }
-                rows.Add(new RetailStockRow(s.ItemRef, s.Quantity));
+                rows.Add(new RetailStockRow(s.ItemRef, s.Quantity) { Series = s.Series, ExpiryDate = s.ExpiryDate });
             }
             if (rows.Count > 0) snapshots.Add(new RetailStockSnapshot(code, group.Max(s => s.AsOf), rows));
         }

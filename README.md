@@ -760,7 +760,7 @@ item before its category, links are resolved by ref).
 | `catalog_price_types` | ref | name (M), currency (UZS when absent), is_default |
 | `catalog_prices` | item_ref, price_type_ref | price (M, minor units), currency, effective_from; current state |
 | `catalog_warehouses` | ref | name (M) |
-| `catalog_stock` | item_ref, warehouse_ref | quantity (M, `numeric(28,6)`, may be negative), reserved, as_of (the package's `exported_at` when absent); current state |
+| `catalog_stock` | item_ref, warehouse_ref, series | quantity (M, `numeric(28,6)`, may be negative), reserved, as_of (the package's `exported_at` when absent), series (R, the batch number; NULL without series accounting), expiry_date (R); current state; get_1c_goods adds the series of an item and warehouse up |
 | `ingest_freshness` | (organization, connection, data_group) | time of the last accepted package of `Accounting` or `Catalog` |
 | `ingest_removed_rows` | id | rows of `catalog_prices` / `catalog_stock` removed by a completed full export: package, full_sync_id, entity, row key, time; never the content |
 
