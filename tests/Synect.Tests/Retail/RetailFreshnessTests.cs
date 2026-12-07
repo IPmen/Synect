@@ -92,6 +92,27 @@ public class RetailFreshnessTests
     }
 
     [Fact]
+    public void A_pharmacy_loaded_only_partly_is_in_the_totals_and_the_note_says_what_it_lacks()
+    {
+        var c = Conn();
+        var through26 = States(Loaded(RetailWriter.GroupSales, Now.AddHours(-5), new DateOnly(2026, 11, 26)));
+        var r = RetailFreshness.Evaluate(
+        [
+            new RetailFreshnessInput(Branch("A1", c.Id), c, through26, null),
+            new RetailFreshnessInput(Branch("A2", c.Id), c, through26, null),
+            new RetailFreshnessInput(Branch("A3", null), null, States(), null),
+        ], [RetailWriter.GroupSales], Period, _ => true, Now, StaleAfter);
+
+        Assert.All(r.Entries.Take(2), e => { Assert.True(e.HasData); Assert.True(e.Partial); });
+        Assert.False(r.Entries[2].HasData);
+        Assert.Equal(["Аптека A3 (A3)"], r.MissingBranches);
+        Assert.Equal(2, r.PartialBranches.Count);
+        Assert.StartsWith("Totals include 2 of 3 pharmacies; not included (no data): Аптека A3 (A3); included only partly: (Аптека A1 (A1): sales through 2026-11-26 only)",
+            r.Notes[0], StringComparison.Ordinal);
+        Assert.Contains("say what is missing", r.Notes[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_chain_total_names_the_pharmacies_it_leaves_out()
     {
         var c = Conn();
@@ -107,7 +128,7 @@ public class RetailFreshnessTests
         Assert.Equal(4, r.BranchesTotal);
         Assert.Equal(2, r.BranchesCovered);
         Assert.Equal(["Аптека A3 (A3)", "Аптека A4 (A4)"], r.MissingBranches);
-        Assert.StartsWith("Totals cover 2 of 4 pharmacies; not included: Аптека A3 (A3), Аптека A4 (A4).", r.Notes[0], StringComparison.Ordinal);
+        Assert.StartsWith("Totals include 2 of 4 pharmacies; not included (no data): Аптека A3 (A3), Аптека A4 (A4).", r.Notes[0], StringComparison.Ordinal);
         Assert.Contains("Do not present them as the whole chain", r.Notes[0], StringComparison.Ordinal);
 
         // All pharmacies with data: no chain note.

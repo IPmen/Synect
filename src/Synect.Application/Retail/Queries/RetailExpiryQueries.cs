@@ -14,8 +14,10 @@ public sealed record RetailExpiryRow(string BranchCode, string BranchName, Retai
 /// <summary>Pharmacies whose stock has rows without an expiry date: those rows are not checked.</summary>
 public sealed record RetailExpiryGap(string BranchCode, string BranchName, long RowsWithoutExpiry, bool HasAnyExpiry);
 
+/// <param name="UnknownBranches">Pharmacies with expiring batches but no loaded sales: whether those batches sell in time is unknown.</param>
 public sealed record RetailExpiryAnswer(IReadOnlyList<RetailExpiryRow> Rows, DateOnly Today, DateOnly Horizon, int WindowDays, long ExpiredRows, long AtRiskRows,
-    IReadOnlyList<RetailStockValue> ExpiredValue, IReadOnlyList<RetailStockValue> AtRiskValue, IReadOnlyList<RetailExpiryGap> Gaps);
+    IReadOnlyList<RetailStockValue> ExpiredValue, IReadOnlyList<RetailStockValue> AtRiskValue, IReadOnlyList<RetailExpiryGap> Gaps, long UnknownRows,
+    IReadOnlyList<string> UnknownBranches);
 
 /// <summary>
 /// Expiring stock of the retail module (docs/retail/stock.md, «Сроки годности»). Reads retail_stock batches with an expiry
@@ -28,6 +30,9 @@ public sealed partial class RetailStockQueries
     public const string StateExpired = "expired";
     public const string StateAtRisk = "will_not_sell_in_time";
     public const string StateSells = "sells_in_time";
+
+    /// <summary>The pharmacy has no loaded sales (e.g. a 1C source without receipts): no estimate, neither at risk nor safe.</summary>
+    public const string StateUnknown = "sell_through_unknown";
 
     public Task<RetailPage<RetailExpiryAnswer>> ExpiringStockAsync(string? branch, string? item, int withinDays, bool includeExpired, string valueAt, int windowDays,
         int limit, string? cursor, TimeSpan staleAfter, CancellationToken ct) =>
@@ -99,6 +104,12 @@ public sealed partial class RetailStockQueries
                         atRisk = batch.Quantity;
                         state = StateExpired;
                     }
+                    else if (!windows.ContainsKey(b.Id))
+                    {
+                        // No sales loaded for this pharmacy: zero sales is not known, so nothing is called at risk.
+                        atRisk = 0m;
+                        state = StateUnknown;
+                    }
                     else
                     {
                         var sellable = average is { } avg ? Math.Clamp(avg * daysLeft - before, 0m, batch.Quantity) : 0m;
@@ -110,7 +121,7 @@ public sealed partial class RetailStockQueries
                     RetailStockValue? value = valueAt == "cost"
                         ? batch.CostMinor is { } c && batch.Currency is { } cc ? new RetailStockValue(c, cc.Trim()) : null
                         : price is not null ? new RetailStockValue((long)Math.Round(batch.Quantity * price.PriceMinor, MidpointRounding.AwayFromZero), price.Currency.Trim()) : null;
-                    RetailStockValue? valueAtRisk = value is null ? null
+                    RetailStockValue? valueAtRisk = value is null || state == StateUnknown ? null
                         : new RetailStockValue((long)Math.Round(value.AmountMinor * atRisk / batch.Quantity, MidpointRounding.AwayFromZero), value.Currency);
                     if (state == StateExpired && !includeExpired) continue;
                     rows.Add(new RetailExpiryRow(b.Code, b.Name, itemRefs[batch.ItemId], batch.Series.Length == 0 ? null : batch.Series, batch.Expiry, daysLeft,
@@ -130,7 +141,9 @@ public sealed partial class RetailStockQueries
                 .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new RetailStockValue(g.Sum(v => v.AmountMinor), g.Key)).ToList();
             var answer = new RetailExpiryAnswer(page.Select(x => x.Row).ToList(), today, horizon, windowDays,
                 rows.LongCount(r => r.State == StateExpired), rows.LongCount(r => r.State == StateAtRisk),
-                Sum(rows.Where(r => r.State == StateExpired).Select(r => r.Value)), Sum(rows.Where(r => r.State == StateAtRisk).Select(r => r.ValueAtRisk)), gaps);
+                Sum(rows.Where(r => r.State == StateExpired).Select(r => r.Value)), Sum(rows.Where(r => r.State == StateAtRisk).Select(r => r.ValueAtRisk)), gaps,
+                rows.LongCount(r => r.State == StateUnknown),
+                rows.Where(r => r.State == StateUnknown).Select(r => $"{r.BranchName} ({r.BranchCode})").Distinct().Order(StringComparer.Ordinal).ToList());
             return new RetailPage<RetailExpiryAnswer>(answer, next, freshness, branches, 0, 0);
         }, ct);
 

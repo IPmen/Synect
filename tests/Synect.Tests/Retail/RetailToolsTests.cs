@@ -157,7 +157,7 @@ public sealed class RetailToolsTests(RetailIsolationFixture f) : IClassFixture<R
         Assert.Equal(["A1:fresh", "A2:fresh", "A3:not_connected"], freshness.Select(e => $"{e.GetProperty("branch").GetString()}:{e.GetProperty("state").GetString()}"));
         Assert.All(freshness, e => Assert.Equal("items", e.GetProperty("group").GetString()));
         var notes = body.GetProperty("notes").EnumerateArray().Select(n => n.GetString()!).ToList();
-        Assert.Contains(notes, n => n.StartsWith("Totals cover 2 of 3 pharmacies; not included: Аптека Чиланзар-2 (A3).", StringComparison.Ordinal));
+        Assert.Contains(notes, n => n.StartsWith("Totals include 2 of 3 pharmacies; not included (no data): Аптека Чиланзар-2 (A3).", StringComparison.Ordinal));
         Assert.Contains(notes, n => n == "The pharmacy Аптека Чиланзар-2 (A3) has no connected source: there is no data for it.");
         // Accounting freshness is not part of a module answer.
         Assert.Equal(JsonValueKind.Null, body.GetProperty("data_freshness").ValueKind);

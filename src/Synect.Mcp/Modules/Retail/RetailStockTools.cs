@@ -109,7 +109,8 @@ public sealed class RetailStockTools(ToolRunner runner, Presenter p, RetailStock
 
     [McpServerTool(Name = StockCover, Title = "Pharmacy stock cover", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("How many days the stock lasts: stock / average daily quantity sold over window_days (default 30) ending at the pharmacy's last loaded " +
-                 "sales day, averaged over the loaded days of the window. An item without sales in the window has no cover (state no_sales_in_window). " +
+                 "sales day, averaged over the loaded days of the window. States: covered, out_of_stock (sells but the stock is zero or below: it has run " +
+                 "out), no_sales_in_window (no cover is given). " +
                  "Filters below_days (running out) and above_days (overstock); optional item. Examples: «Что скоро закончится?», «На сколько дней " +
                  "хватит парацетамола?», «Чего слишком много на складе?», «Qaysi dorilar tez orada tugaydi?»." + RetailText.About + RetailStockText.Stock)]
     public Task<CallToolResult> StockCoverAsync(
@@ -142,14 +143,16 @@ public sealed class RetailStockTools(ToolRunner runner, Presenter p, RetailStock
             return new ToolOutput(data, rows.Count, null, r.NextCursor, r.NextCursor is not null, Notes(r,
                 "Cover = stock / average daily quantity sold over the loaded days of the window ending at the pharmacy's last loaded sales day.",
                 r.Data.Rows.Any(x => x.DaysInWindow < window) ? $"Some pharmacies have fewer than {window} loaded days of sales: their average is over the days they have (days_in_window)." : null,
-                r.Data.Rows.Any(x => x.State == RetailStockQueries.StateNoSales) ? "Items with no sales in the window have no cover (no_sales_in_window); no number is given for them." : null));
+                r.Data.Rows.Any(x => x.State == RetailStockQueries.StateNoSales) ? "Items with no sales in the window have no cover (no_sales_in_window); no number is given for them." : null,
+                r.Data.Rows.Any(x => x.State == RetailStockQueries.StateOutOfStock) ? "out_of_stock: the item sells but its stock is zero or below — it has run out, it does not last." : null));
         }, cancellationToken);
 
     [McpServerTool(Name = ExpiringStock, Title = "Pharmacy expiring stock", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Stock batches (series) that expire within within_days days from today (default 90) or have expired, by the expiry date the " +
                  "pharmacy software sent: days left, quantity, value, and whether the batch sells before it expires at the average daily sales of " +
                  "window_days (default 30, ending at the pharmacy's last loaded sales day), selling the earliest expiry first. States: expired, " +
-                 "will_not_sell_in_time (quantity_at_risk will not sell by the expiry date), sells_in_time. Totals: expired value and value at risk " +
+                 "will_not_sell_in_time (quantity_at_risk will not sell by the expiry date), sells_in_time, sell_through_unknown (the pharmacy has no " +
+                 "loaded sales: no estimate, neither at risk nor safe). Totals: expired value and value at risk " +
                  "per currency. Stock rows without an expiry date are not checked (expiry_gaps). Examples: «Какие товары скоро просрочатся?», «Что " +
                  "истекает в ближайшие 3 месяца?», «Есть ли просрочка в аптеке на Юнусабаде?», «Muddati o'tayotgan dorilar»." + RetailText.About +
                  RetailStockText.Expiry)]
@@ -181,7 +184,7 @@ public sealed class RetailStockTools(ToolRunner runner, Presenter p, RetailStock
             var data = new
             {
                 Rows = rows, Today = d.Today, Horizon = d.Horizon, WithinDays = within, WindowDays = d.WindowDays, ValueAt = valueAt,
-                ExpiredBatches = d.ExpiredRows, AtRiskBatches = d.AtRiskRows,
+                ExpiredBatches = d.ExpiredRows, AtRiskBatches = d.AtRiskRows, SellThroughUnknownBatches = d.UnknownRows,
                 ExpiredValue = d.ExpiredValue.Select(t => p.Money(t.AmountMinor, t.Currency)).ToList(),
                 ValueAtRisk = d.AtRiskValue.Select(t => p.Money(t.AmountMinor, t.Currency)).ToList(),
                 ExpiryGaps = d.Gaps.Select(g => new { Branch = p.Code(g.BranchCode), BranchName = p.Untrusted(g.BranchName), g.RowsWithoutExpiry, SendsExpiryDates = g.HasAnyExpiry }).ToList(),
@@ -194,6 +197,8 @@ public sealed class RetailStockTools(ToolRunner runner, Presenter p, RetailStock
                 "Sell-through is an estimate: the average daily sales of the window, selling the earliest expiry first; quantity_at_risk is what would not sell by the expiry date.",
                 noExpiry.Count > 0 ? $"No expiry dates in the stock of {string.Join(", ", noExpiry)}: its stock is not checked; do not say it has nothing expiring." : null,
                 partial > 0 ? $"{partial} stock rows of pharmacies that send expiry dates have none: they are not checked." : null,
+                d.UnknownRows > 0 ? $"{string.Join(", ", d.UnknownBranches)} send no sales: whether their {d.UnknownRows} expiring batches sell in time is unknown " +
+                                    "(sell_through_unknown). Name them with their expiry dates; do not call them at risk or safe." : null,
                 rows.Count == 0 && noExpiry.Count < r.Branches.Count ? $"No batch expires within {within} days in the pharmacies that send expiry dates." : null));
         }, cancellationToken);
 

@@ -25,10 +25,27 @@ public sealed record RetailFreshnessEntry(
 {
     /// <summary>The answer has this pharmacy's data for the group (possibly old); false: none (or not for the whole period).</summary>
     public bool Covered => State is RetailFreshnessStates.Fresh or RetailFreshnessStates.Stale or RetailFreshnessStates.NoDataInPeriod;
+
+    /// <summary>
+    /// The answer has some data of this pharmacy for the group: everything except not connected, never loaded and a failed
+    /// load with nothing loaded before it. The queries read whatever rows there are, so such a pharmacy IS in the totals.
+    /// </summary>
+    public bool HasData => State switch
+    {
+        RetailFreshnessStates.NotConnected or RetailFreshnessStates.NeverLoaded => false,
+        RetailFreshnessStates.LoadFailed => LastSuccessAt is not null,
+        _ => true,
+    };
+
+    /// <summary>In the totals, but not for the whole period or not current: the period goes past the loaded days, or the last load failed.</summary>
+    public bool Partial => HasData && State is RetailFreshnessStates.PeriodNotCovered or RetailFreshnessStates.LoadFailed;
 }
 
 /// <summary>retail_freshness of an answer, its notes, and which pharmacies a chain total leaves out.</summary>
-public sealed record RetailFreshnessReport(IReadOnlyList<RetailFreshnessEntry> Entries, IReadOnlyList<string> Notes, int BranchesTotal, IReadOnlyList<string> MissingBranches)
+/// <param name="MissingBranches">Pharmacies with no data for some group asked: not in the totals.</param>
+/// <param name="PartialBranches">Pharmacies in the totals only partly (with what is missing).</param>
+public sealed record RetailFreshnessReport(IReadOnlyList<RetailFreshnessEntry> Entries, IReadOnlyList<string> Notes, int BranchesTotal, IReadOnlyList<string> MissingBranches,
+    IReadOnlyList<string> PartialBranches)
 {
     public int BranchesCovered => BranchesTotal - MissingBranches.Count;
 }
@@ -53,28 +70,39 @@ public static class RetailFreshness
         var entries = new List<RetailFreshnessEntry>();
         var notes = new List<string>();
         var missing = new List<string>();
+        var partial = new List<string>();
         foreach (var input in inputs.OrderBy(i => i.Branch.Code, StringComparer.Ordinal))
         {
             var b = input.Branch;
             var label = $"{b.Name} ({b.Code})";
             var branchMissing = false;
+            var gaps = new List<string>();
             foreach (var group in groups)
             {
                 input.States.TryGetValue(group, out var s);
                 var state = StateOf(input, group, s, period, hasDataInPeriod, now, staleAfter);
                 var entry = new RetailFreshnessEntry(b.Code, b.Name, group, state, s?.LoadedThroughDate, s?.LastSuccessAt, s?.LastAttemptAt, s?.LastErrorCode);
                 entries.Add(entry);
-                if (!entry.Covered) branchMissing = true;
+                if (!entry.HasData) branchMissing = true;
+                else if (entry.Partial) gaps.Add(Gap(entry, group));
                 if (Note(entry, label, group, period, staleAfter) is { } note) notes.Add(note);
             }
             if (branchMissing) missing.Add(label);
+            else if (gaps.Count > 0) partial.Add($"{label}: {string.Join("; ", gaps)}");
         }
         var total = inputs.Count;
-        if (total > 1 && missing.Count > 0)
-            notes.Insert(0, $"Totals cover {total - missing.Count} of {total} pharmacies; not included: {string.Join(", ", missing)}. " +
-                            "Do not present them as the whole chain.");
-        return new RetailFreshnessReport(entries, notes.Distinct(StringComparer.Ordinal).ToList(), total, missing);
+        if (total > 1 && (missing.Count > 0 || partial.Count > 0))
+            notes.Insert(0, $"Totals include {total - missing.Count} of {total} pharmacies" +
+                            (missing.Count > 0 ? $"; not included (no data): {string.Join(", ", missing)}" : "") +
+                            (partial.Count > 0 ? $"; included only partly: {string.Join(", ", partial.Select(p => "(" + p + ")"))}" : "") +
+                            ". Do not present them as the whole chain" + (partial.Count > 0 ? " and say what is missing for the partly included ones." : "."));
+        return new RetailFreshnessReport(entries, notes.Distinct(StringComparer.Ordinal).ToList(), total, missing, partial);
     }
+
+    /// <summary>What a partly included pharmacy lacks for one data group.</summary>
+    private static string Gap(RetailFreshnessEntry e, string group) => e.State == RetailFreshnessStates.LoadFailed
+        ? $"the last {group} load failed, {group} " + (e.LoadedThrough is { } t ? $"through {t:yyyy-MM-dd}" : $"as of {e.LastSuccessAt:yyyy-MM-dd}")
+        : $"{group} through {e.LoadedThrough:yyyy-MM-dd} only";
 
     private static string StateOf(RetailFreshnessInput input, string group, RetailLoadState? s, DatePeriod? period, Func<Guid, bool>? hasData,
         DateTimeOffset now, TimeSpan staleAfter)

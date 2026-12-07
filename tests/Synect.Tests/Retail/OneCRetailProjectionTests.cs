@@ -238,6 +238,12 @@ public sealed class OneCRetailProjectionTests(IngestFixture f) : IClassFixture<I
         var text = System.Text.RegularExpressions.Regex.Unescape(expiring.GetRawText());
         Assert.Contains("expired", text);
         Assert.DoesNotContain("No expiry dates in the stock of", text);
+        // 1C sends no sales: nothing is called at risk, the batches are sell_through_unknown.
+        var data = expiring.GetProperty("data");
+        Assert.Equal(0, data.GetProperty("at_risk_batches").GetInt64());
+        Assert.True(data.GetProperty("sell_through_unknown_batches").GetInt64() > 0);
+        Assert.Empty(data.GetProperty("value_at_risk").EnumerateArray());
+        Assert.DoesNotContain(data.GetProperty("rows").EnumerateArray(), r => r.GetProperty("state").GetString() == "will_not_sell_in_time");
     }
 
     private async Task<ModelContextProtocol.Client.McpClient> McpFixtureClient(Synect.Application.Access.CreatedApiKey key)

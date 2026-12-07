@@ -256,8 +256,8 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
 
     /// <summary>
     /// Pharmacies side by side, ranked by the metric within each currency, with the share of each in the chain total of that
-    /// currency. Pharmacies without data for the period (not connected, not loaded, period not covered, no sales) are listed
-    /// apart with their state, never as zeros.
+    /// currency. Pharmacies without data for the period (not connected, never loaded, no sales in the period) are listed apart
+    /// with their state, never as zeros; partly loaded ones are ranked with what they have and named in the coverage note.
     /// </summary>
     public Task<RetailPage<RetailBranchComparison>> CompareBranchesAsync(DatePeriod period, string? branches, string metric, int limit, string? cursor,
         TimeSpan staleAfter, CancellationToken ct) =>
@@ -274,7 +274,8 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
             var qty = (await db.Database.SqlQuery<QtyRow>(qtySql.Build()).ToListAsync(token)).ToDictionary(r => (r.Bucket, r.Currency), r => r.Qty);
             var byCode = scope.ToDictionary(b => b.Code, StringComparer.Ordinal);
             var report = await FreshnessAsync(scope, period, staleAfter, token);
-            var covered = report.Entries.Where(e => e.Covered && e.State != RetailFreshnessStates.NoDataInPeriod).Select(e => e.Branch).ToHashSet(StringComparer.Ordinal);
+            // Ranked: every pharmacy with sales rows in the period (partly loaded ones too: the note names them); without_data: the rest.
+            var covered = report.Entries.Where(e => e.HasData).Select(e => e.Branch).ToHashSet(StringComparer.Ordinal);
             decimal Value(RetailSummaryRow r) => metric switch
             {
                 "quantity" => qty.GetValueOrDefault((byCode[r.Bucket].Id.ToString(), r.Money.Currency)),

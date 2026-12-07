@@ -310,7 +310,7 @@ public sealed class RetailSalesToolsTests(RetailSalesFixture f) : IClassFixture<
         Assert.Equal(1m, rows.Single(r => r.GetProperty("money").GetProperty("currency").GetString() == "USD").GetProperty("share").GetDecimal());
         var without = body.GetProperty("data").GetProperty("without_data").EnumerateArray().Select(e => $"{e.GetProperty("branch").GetString()}:{e.GetProperty("state").GetString()}").ToList();
         Assert.Equal(["A3:not_connected", "A4:never_loaded"], without);
-        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Totals cover 2 of 4 pharmacies", StringComparison.Ordinal));
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Totals include 2 of 4 pharmacies", StringComparison.Ordinal));
     }
 
     [Fact]

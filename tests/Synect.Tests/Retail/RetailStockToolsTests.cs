@@ -206,8 +206,10 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         var unsold = rows.Single(r => r.GetProperty("branch").GetString() == "S1" && Name(r) == "Аскорбинка");
         Assert.Equal(JsonValueKind.Null, unsold.GetProperty("cover_days").ValueKind);
         Assert.Equal("no_sales_in_window", unsold.GetProperty("state").GetString());
-        // Sold without stock: cover 0.
-        Assert.Equal(0m, rows.Single(r => Name(r) == "Нурофен 200мг").GetProperty("cover_days").GetDecimal());
+        // Sold without stock: cover 0, and it has run out (not "covered").
+        var gone = rows.Single(r => Name(r) == "Нурофен 200мг");
+        Assert.Equal(0m, gone.GetProperty("cover_days").GetDecimal());
+        Assert.Equal("out_of_stock", gone.GetProperty("state").GetString());
 
         var running = await f.CallAsync("retail_stock_cover", new { below_days = 20 });
         Assert.All(Rows(running), r => Assert.True(r.GetProperty("cover_days").GetDecimal() < 20));
@@ -285,7 +287,7 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         var states = body.GetProperty("data").GetProperty("retail_freshness").EnumerateArray()
             .Select(e => $"{e.GetProperty("branch").GetString()}:{e.GetProperty("group").GetString()}:{e.GetProperty("state").GetString()}").ToList();
         Assert.Equal(["S1:stock:fresh", "S1:sales:fresh", "S2:stock:fresh", "S2:sales:fresh", "S3:stock:not_connected", "S3:sales:not_connected"], states);
-        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Totals cover 2 of 3 pharmacies", StringComparison.Ordinal));
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Totals include 2 of 3 pharmacies", StringComparison.Ordinal));
 
         var other = await f.Host.CreateTenantAsync("Other stock " + Guid.NewGuid().ToString("N")[..6]);
         await f.Host.InTenantAsync(other, sp => sp.GetRequiredService<Synect.Application.Modules.OrganizationModuleService>().EnableAsync(RetailModule.ModuleCode, "test", CancellationToken.None));

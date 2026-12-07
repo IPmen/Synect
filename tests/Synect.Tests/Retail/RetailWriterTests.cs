@@ -547,7 +547,7 @@ public abstract class RetailWriterTestsBase
         Assert.Equal("fresh", State("A2", RetailWriter.GroupSales));
         Assert.Equal("never_loaded", State("A3", RetailWriter.GroupStock));
         Assert.Equal("load_failed", State("A3", RetailWriter.GroupSales));
-        Assert.StartsWith("Totals cover 1 of 3 pharmacies; not included: Аптека 2 (A2), Аптека 3 (A3).", report.Notes[0], StringComparison.Ordinal);
+        Assert.StartsWith("Totals include 1 of 3 pharmacies; not included (no data): Аптека 2 (A2), Аптека 3 (A3).", report.Notes[0], StringComparison.Ordinal);
     }
 
     [Fact]

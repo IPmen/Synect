@@ -37,6 +37,7 @@ public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantConte
     public const string StateHistoryShort = "is_history_short";
     public const string StateCovered = "covered";
     public const string StateNoSales = "no_sales_in_window";
+    public const string StateOutOfStock = "out_of_stock";
 
     private Guid TenantId => tenant.TenantId ?? throw new InvalidOperationException("Retail queries require a tenant context.");
 
@@ -205,7 +206,7 @@ public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantConte
                     decimal? average = soldQty > 0 && w.Days > 0 ? Math.Round(soldQty / w.Days, 4) : null;
                     decimal? cover = average is { } avg ? Math.Round(quantity / avg, 1) : null;
                     rows.Add(new RetailCoverRow(w.Branch.Code, w.Branch.Name, new RetailItemRef(r.ItemId, r.Name, r.FormNorm, r.DosageNorm, r.Category), quantity, soldQty,
-                        w.Days, average, cover, cover is null ? StateNoSales : StateCovered));
+                        w.Days, average, cover, cover is null ? StateNoSales : quantity <= 0 ? StateOutOfStock : StateCovered));
                 }
                 if (result.Count > limit)
                 {

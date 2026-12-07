@@ -83,6 +83,7 @@
     "value_at": "price",
     "expired_batches": 1,
     "at_risk_batches": 1,
+    "sell_through_unknown_batches": 0,
     "expired_value": [],
     "value_at_risk": [],
     "expiry_gaps": [
@@ -206,7 +207,7 @@
     "how": "First the count and the total amount from 'summary' (by_group: per reason), then up to show_rows rows, largest or oldest first, each with its basis; never count or add amounts yourself. First the expired value and the value at risk per currency, then the batches (item, pharmacy, series, expiry date, days left, quantity at risk). Name the pharmacies that send no expiry dates. Read retail_freshness first: name the pharmacies without data and say \"по N из M аптек\" when a total leaves some out. Call it an estimate. Start with the answer itself, never with a line about looking up or loading data. Answer exactly what was asked. No internal codes or field names: say what they mean. Show currencies separately without saying they are not added. Freshness in one short line; repeat a note only when it changes the meaning."
   },
   "notes": [
-    "Totals cover 2 of 4 pharmacies; not included: Аптека Сергели (A3), Аптека Мирабад (A4). Do not present them as the whole chain.",
+    "Totals include 2 of 4 pharmacies; not included (no data): Аптека Сергели (A3), Аптека Мирабад (A4). Do not present them as the whole chain.",
     "The pharmacy Аптека Сергели (A3) has no connected source: there is no data for it.",
     "The stock data of the pharmacy Аптека Мирабад (A4) has never been loaded: there is no data for it.",
     "The sales data of the pharmacy Аптека Мирабад (A4) has never been loaded: there is no data for it.",
