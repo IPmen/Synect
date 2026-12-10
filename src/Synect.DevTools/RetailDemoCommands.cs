@@ -19,6 +19,8 @@ public sealed class RetailDemoCommands(IServiceProvider services, IConfiguration
 {
     public const string DefaultOrganization = "Demo аптеки";
     public const string DefaultAccount = "Demo retail";
+    public const string DefaultGroceryOrganization = "Demo магазины";
+    public const string DefaultGroceryAccount = "Demo магазины";
 
     private AccountAdmin Admin()
     {
@@ -28,13 +30,17 @@ public sealed class RetailDemoCommands(IServiceProvider services, IConfiguration
     }
 
     /// <summary>
-    /// seed-retail-demo [--org "Demo аптеки"] [--account "Demo retail"] [--seed 42] [--days 400] [--lines-per-day 300] [--refresh]
-    /// [--confirm-real-sources]. Exit code 0 done, 1 refused.
+    /// seed-retail-demo [--kind pharmacy|grocery] [--org "Demo аптеки"] [--account "Demo retail"] [--seed 42] [--days 400]
+    /// [--lines-per-day 300] [--refresh] [--confirm-real-sources]. The grocery chain defaults to the organization and account
+    /// "Demo магазины" (its own key). Exit code 0 done, 1 refused.
     /// </summary>
     public async Task<int> SeedAsync(CliArgs o)
     {
-        var orgName = o.Get("org") ?? DefaultOrganization;
-        var accountName = o.Get("account") ?? DefaultAccount;
+        var kind = o.Get("kind") ?? RetailDemoKinds.Pharmacy;
+        if (!RetailDemoKinds.All.Contains(kind)) throw new ArgumentException($"--kind must be one of: {string.Join(", ", RetailDemoKinds.All)}.");
+        var grocery = kind == RetailDemoKinds.Grocery;
+        var orgName = o.Get("org") ?? (grocery ? DefaultGroceryOrganization : DefaultOrganization);
+        var accountName = o.Get("account") ?? (grocery ? DefaultGroceryAccount : DefaultAccount);
         if (!RetailDemoSeeder.IsDemoName(orgName) || !RetailDemoSeeder.IsDemoName(accountName))
         {
             Console.Error.WriteLine($"Refused: the demo organization and account names must start with \"{RetailDemoSeeder.NamePrefix}\" ('{orgName}', '{accountName}').");
@@ -51,7 +57,7 @@ public sealed class RetailDemoCommands(IServiceProvider services, IConfiguration
                 return 1;
             }
         }
-        var options = new RetailDemoOptions(o.Int("seed", 42), o.Int("days", 400), o.Int("lines-per-day", 300));
+        var options = new RetailDemoOptions(o.Int("seed", 42), o.Int("days", 400), o.Int("lines-per-day", 300), kind);
         if (options.Days < 30 || options.Days > 1000) throw new ArgumentException("--days must be between 30 and 1000.");
 
         Guid tenantId;
@@ -73,7 +79,7 @@ public sealed class RetailDemoCommands(IServiceProvider services, IConfiguration
         }
 
         var refresh = o.Get("refresh") == "true";
-        Console.WriteLine($"Loading the demo chain: seed {options.Seed}, {options.Days} days to {seeder.Yesterday():yyyy-MM-dd}, {options.LinesPerDay} lines a day" +
+        Console.WriteLine($"Loading the demo {kind} chain: seed {options.Seed}, {options.Days} days to {seeder.Yesterday():yyyy-MM-dd}, {options.LinesPerDay} lines a day" +
                           (refresh ? ", refresh" : "") + " ...");
         RetailDemoReport report;
         try
@@ -88,7 +94,7 @@ public sealed class RetailDemoCommands(IServiceProvider services, IConfiguration
         Console.WriteLine($"Done in {report.Elapsed.TotalSeconds:0} s: {report.From:yyyy-MM-dd}..{report.To:yyyy-MM-dd}, {report.Packages} packages, " +
                           $"{report.Inserted:N0} inserted, {report.Updated:N0} updated, {report.Deleted:N0} deleted; connection {report.ConnectionId}.");
         foreach (var r in report.Rejected.GroupBy(r => (r.Group, r.Reason)))
-            Console.WriteLine($"  rejected {r.Key.Group} {r.Key.Reason}: {r.Count()} (planted: the failing pharmacy's last load)");
+            Console.WriteLine($"  rejected {r.Key.Group} {r.Key.Reason}: {r.Count()} (planted: the failing store's last load)");
         Console.WriteLine($"A key for the demo account: create-retail-demo-key --account \"{accountName}\".");
         return 0;
     }

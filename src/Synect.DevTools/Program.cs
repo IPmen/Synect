@@ -75,8 +75,8 @@ using Synect.Infrastructure.Persistence;
 //   create-retail-branch --org <name|id> --code <code> --name <name> [--connection <id> --source-ref <id in the source>]
 //   import-retail --connection <id> --dir <path> [--org <name|id>] [--sales-window-days 7] [--delimiter ,] [--skip-invalid]
 //                 files of docs/retail/csv-import.md; checks every row first; exit 0 complete, 3 incomplete, 1 nothing written
-//   seed-retail-demo [--org "Demo аптеки"] [--account "Demo retail"] [--seed 42] [--days 400] [--lines-per-day 300] [--refresh] [--confirm-real-sources]
-//                 demo pharmacy chain of docs/retail/demo-data.md through RetailWriter; names must start with "Demo"; refuses a database with
+//   seed-retail-demo [--kind pharmacy|grocery] [--org "Demo аптеки"] [--account "Demo retail"] [--seed 42] [--days 400] [--lines-per-day 300] [--refresh] [--confirm-real-sources]
+//                 demo pharmacy chain (or grocery chain: --kind grocery, default org and account "Demo магазины") of docs/retail/demo-data.md through RetailWriter; names must start with "Demo"; refuses a database with
 //                 kapitalbank/didox/1C connections without --confirm-real-sources; --refresh moves the data to yesterday without recreating it
 //   create-retail-demo-key [--account "Demo retail"]   account key (read) that sees every demo organization of the account; printed ONCE
 // Deployment (runs as the schema owner, ConnectionStrings:SynectOwner; Api and Worker never migrate at startup):

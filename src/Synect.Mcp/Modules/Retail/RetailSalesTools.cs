@@ -12,11 +12,11 @@ internal static class RetailSalesText
 {
     public const string Sales =
         " Net revenue = sales minus returns and storno (sum of the receipt lines, returns negative); sales and returns are also shown" +
-        " apart. Cost and margin only when the pharmacy software sends a cost. Days are the pharmacies' business days. Read" +
+        " apart. Cost and margin only when the store software sends a cost. Days are the stores' business days. Read" +
         " retail_freshness: period_not_covered means the days after loaded_through are not loaded yet (no data, NOT zero sales)," +
-        " no_data_in_period means the pharmacy had no sales.";
+        " no_data_in_period means the store had no sales.";
 
-    public const string From = "Period start, yyyy-MM-dd (business day of the pharmacy).";
+    public const string From = "Period start, yyyy-MM-dd (business day of the store).";
     public const string To = "Period end, yyyy-MM-dd, inclusive.";
 }
 
@@ -36,16 +36,20 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
     private static IReadOnlyDictionary<string, string> Values(IEnumerable<string> values) => values.ToDictionary(v => v, v => v, StringComparer.Ordinal);
 
 
-    [McpServerTool(Name = SalesSummary, Title = "Pharmacy sales summary", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Sales of the organization's pharmacies for a period, per day, week (Monday to Sunday), month or pharmacy, per currency: net revenue, " +
-                 "sales, returns, receipts, average receipt, cost and margin when known, with totals; optionally compared with the previous period " +
-                 "of the same length or the same dates last year (change in percent within one currency). Examples: «Какая выручка за ноябрь?», " +
-                 "«Продажи по неделям в Чиланзаре», «Как выросли продажи к прошлому году?», «Noyabr oyidagi savdo qancha?»." + RetailText.About + RetailSalesText.Sales)]
+    [McpServerTool(Name = SalesSummary, Title = "Store sales summary", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Sales of the organization's stores for a period, per day, week (Monday to Sunday), month, store, weekday or hour of the day, " +
+                 "per currency: net revenue, sales, returns, receipts, average receipt, cost and margin when known, with totals and the average " +
+                 "receipt of the period; optionally compared with the previous period of the same length or the same dates last year (change in " +
+                 "percent within one currency). weekday and hour are summed over the period and give net_per_day (the average day), for questions " +
+                 "about busy days and hours, shifts and queues. Examples: «Какая выручка за ноябрь?», «Продажи по неделям в Чиланзаре», «Как выросли " +
+                 "продажи к прошлому году?», «Какой средний чек?», «В какие часы больше всего покупателей?», «В какой день недели продаём меньше?», " +
+                 "«Noyabr oyidagi savdo qancha?»." + RetailText.About + RetailSalesText.Sales)]
     public Task<CallToolResult> SummaryAsync(
         [Description(RetailSalesText.From)] string from,
         [Description(RetailSalesText.To)] string to,
         [Description(RetailText.Branch)] string? branch = null,
-        [Description("day (default), week, month or branch.")] string group_by = "day",
+        [Description("day (default), week, month, branch, weekday (1_monday .. 7_sunday) or hour (00..23: 09 = 09:00-09:59 in the store's " +
+                     "local time, from the receipt times).")] string group_by = "day",
         [Description("Optional: previous_period (the same number of days just before) or last_year (the same dates a year earlier).")] string? compare_to = null,
         [Description(ToolText.Limit)] int? limit = null,
         [Description(ToolText.CursorText)] string? cursor = null,
@@ -60,8 +64,9 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
                 runner.Options.StaleAfter, ct));
             var data = new
             {
-                Rows = r.Data.Rows.Select(x => new { x.Bucket, Money = Money(x.Money), x.Receipts, ReturnReceipts = x.ReturnReceipts, AverageReceipt = x.AverageReceiptMinor is { } avg ? p.Money(avg, x.Money.Currency) : null, x.Lines }).ToList(),
-                Totals = r.Data.Totals.Select(t => new { Money = Money(t.Money), t.Receipts, DaysWithSales = t.Days }).ToList(),
+                Rows = r.Data.Rows.Select(x => new { x.Bucket, Money = Money(x.Money), x.Receipts, ReturnReceipts = x.ReturnReceipts, AverageReceipt = x.AverageReceiptMinor is { } avg ? p.Money(avg, x.Money.Currency) : null,
+                    NetPerDay = x.NetPerDayMinor is { } perDay ? p.Money(perDay, x.Money.Currency) : null, x.Lines }).ToList(),
+                Totals = r.Data.Totals.Select(t => new { Money = Money(t.Money), t.Receipts, AverageReceipt = t.AverageReceiptMinor is { } avg ? p.Money(avg, t.Money.Currency) : null, DaysWithSales = t.Days }).ToList(),
                 Comparison = r.Data.Comparison is { } c ? new
                 {
                     c.Period.From, c.Period.To,
@@ -72,13 +77,15 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
             };
             return new ToolOutput(data, r.Data.Rows.Count, null, r.NextCursor, r.NextCursor is not null, Notes(r,
                 r.Data.Comparison is { LessData: true } ? "The compared period has fewer days with sales than this one (it may not be fully loaded): the change is not like for like." : null,
-                r.Data.Comparison is { } cc && cc.Changes.Any(x => x.Percent is null) ? "A currency with no sales in the compared period has no change in percent." : null));
+                r.Data.Comparison is { } cc && cc.Changes.Any(x => x.Percent is null) ? "A currency with no sales in the compared period has no change in percent." : null,
+                groupBy == "weekday" ? "Weekdays are summed over the period: compare net_per_day (the average day of that weekday), not the sums, since a period has more of some weekdays." : null,
+                groupBy == "hour" ? "Hours are each store's local time, summed over the period; net_per_day is the average day (every day with sales of the period). Receipts count the receipts started in that hour." : null));
         }, cancellationToken);
 
-    [McpServerTool(Name = TopItems, Title = "Top pharmacy items", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = TopItems, Title = "Top store items", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Best (top) or worst (bottom) items of the period by net revenue, quantity or margin, ranked within each currency. bottom lists only " +
-                 "items in stock (> 0) in these pharmacies, including items with no sales at all in the period. Filter by category. Examples: «Топ-10 " +
-                 "товаров за месяц», «Что хуже всего продаётся из того, что лежит на складе?», «Самые маржинальные товары», «Eng ko'p sotilgan dorilar»." +
+                 "items in stock (> 0) in these stores, including items with no sales at all in the period. Filter by category. Examples: «Топ-10 " +
+                 "товаров за месяц», «Что хуже всего продаётся из того, что лежит на складе?», «Самые маржинальные товары», «Какие продукты продаются лучше всего?», «Eng ko'p sotilgan dorilar»." +
                  RetailText.About + RetailSalesText.Sales)]
     public Task<CallToolResult> TopItemsAsync(
         [Description(RetailSalesText.From)] string from,
@@ -86,7 +93,7 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
         [Description(RetailText.Branch)] string? branch = null,
         [Description("revenue (default), quantity or margin.")] string metric = "revenue",
         [Description("top (default) or bottom.")] string direction = "top",
-        [Description("Optional item category as the pharmacy software names it.")] string? category = null,
+        [Description("Optional item category as the store software names it.")] string? category = null,
         [Description(ToolText.Limit)] int? limit = null,
         [Description(ToolText.CursorText)] string? cursor = null,
         CancellationToken cancellationToken = default) =>
@@ -104,7 +111,7 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
                 bottom ? "Bottom lists items in stock only; an item without sales in the period has no currency and zero quantity." : null));
         }, cancellationToken);
 
-    [McpServerTool(Name = ItemSales, Title = "Sales of a pharmacy item", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [McpServerTool(Name = ItemSales, Title = "Sales of a store item", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [Description("Sales of one item for a period per day, week or month, per currency: quantity, returned quantity, net revenue, sales, returns, cost and " +
                  "margin when known. The item is a name in any spelling, a barcode or an item_id; a name that matches several items returns them to choose " +
                  "from. Examples: «Сколько продали парацетамола в ноябре?», «Продажи ибупрофена по неделям», «Paratsetamol qancha sotildi?»." +
@@ -133,20 +140,20 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
                 RetailFreshness = Freshness(r.Freshness),
             };
             return new ToolOutput(data, r.Data.Rows.Count, null, r.NextCursor, r.NextCursor is not null, Notes(r,
-                r.Data.Items.Count > 1 ? $"The same product in {r.Data.Items.Count} pharmacy databases is counted together." : null,
-                r.Data.Rows.Count == 0 ? "The item had no sales in the period in these pharmacies (see retail_freshness for days that are not loaded)." : null));
+                r.Data.Items.Count > 1 ? $"The same product in {r.Data.Items.Count} store databases is counted together." : null,
+                r.Data.Rows.Count == 0 ? "The item had no sales in the period in these stores (see retail_freshness for days that are not loaded)." : null));
         }, cancellationToken);
 
-    [McpServerTool(Name = CompareBranches, Title = "Compare pharmacies", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Pharmacies side by side for a period, ranked by net revenue, quantity, receipts, margin or returns within each currency, with each " +
-                 "pharmacy's share of the chain total in that currency. Pharmacies without data for the period are listed apart (without_data) with " +
-                 "the reason, never as zeros. Examples: «Какая аптека продаёт больше всех?», «Сравни аптеки за ноябрь», «Qaysi dorixona ko'proq sotdi?»." +
+    [McpServerTool(Name = CompareBranches, Title = "Compare stores", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Stores side by side for a period, ranked by net revenue, quantity, receipts, average receipt, margin or returns within each " +
+                 "currency, with each store's average receipt and share of the chain total in that currency (no share for average receipt). Stores without data for the period are listed apart (without_data) with " +
+                 "the reason, never as zeros. Examples: «Какая аптека продаёт больше всех?», «Сравни аптеки за ноябрь», «Какой магазин отстаёт?», «Где самый большой средний чек?», «Qaysi dorixona ko'proq sotdi?»." +
                  RetailText.About + RetailSalesText.Sales)]
     public Task<CallToolResult> CompareBranchesAsync(
         [Description(RetailSalesText.From)] string from,
         [Description(RetailSalesText.To)] string to,
-        [Description("revenue (default), quantity, receipts, margin or returns.")] string metric = "revenue",
-        [Description("Optional pharmacies to compare: codes or names separated by commas; default all.")] string? branches = null,
+        [Description("revenue (default), quantity, receipts, average_receipt, margin or returns.")] string metric = "revenue",
+        [Description("Optional stores to compare: codes or names separated by commas; default all.")] string? branches = null,
         [Description(ToolText.Limit)] int? limit = null,
         [Description(ToolText.CursorText)] string? cursor = null,
         CancellationToken cancellationToken = default) =>
@@ -159,16 +166,17 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
                 runner.Options.StaleAfter, ct));
             var data = new
             {
-                Rows = r.Data.Rows.Select(x => new { x.Rank, Branch = p.Code(x.BranchCode), BranchName = p.Untrusted(x.BranchName), Money = Money(x.Money), x.Quantity, x.Receipts, x.Share }).ToList(),
+                Rows = r.Data.Rows.Select(x => new { x.Rank, Branch = p.Code(x.BranchCode), BranchName = p.Untrusted(x.BranchName), Money = Money(x.Money), x.Quantity, x.Receipts,
+                    AverageReceipt = x.AverageReceiptMinor is { } avg ? p.Money(avg, x.Money.Currency) : null, x.Share }).ToList(),
                 WithoutData = r.Data.WithoutData.Select(e => new { Branch = p.Code(e.Branch), BranchName = p.Untrusted(e.BranchName), e.State }).ToList(),
                 RetailFreshness = Freshness(r.Freshness),
             };
             return new ToolOutput(data, r.Data.Rows.Count, null, r.NextCursor, r.NextCursor is not null, Notes(r,
-                r.Data.WithoutData.Count > 0 ? "Pharmacies in without_data have no data for the period and are not ranked; shares are of the pharmacies ranked." : null));
+                r.Data.WithoutData.Count > 0 ? "Stores in without_data have no data for the period and are not ranked; shares are of the stores ranked." : null));
         }, cancellationToken);
 
-    [McpServerTool(Name = Returns, Title = "Pharmacy returns", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Returns and storno of a period by item, pharmacy or day, per currency: returned quantity, returned amount and its share of the sales " +
+    [McpServerTool(Name = Returns, Title = "Store returns", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Returns and storno of a period by item, store or day, per currency: returned quantity, returned amount and its share of the sales " +
                  "before returns. Examples: «Что чаще всего возвращают?», «Возвраты по аптекам за ноябрь», «Qaytarilgan dorilar»." + RetailText.About + RetailSalesText.Sales)]
     public Task<CallToolResult> ReturnsAsync(
         [Description(RetailSalesText.From)] string from,
@@ -196,7 +204,7 @@ public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSales
                 ReturnShare = x.Share,
             }).ToList();
             return new ToolOutput(new { Rows = rows, RetailFreshness = Freshness(r.Freshness) }, rows.Count, null, r.NextCursor, r.NextCursor is not null, Notes(r,
-                rows.Count == 0 ? "There were no returns in the period in these pharmacies (see retail_freshness for days that are not loaded)." : null));
+                rows.Count == 0 ? "There were no returns in the period in these stores (see retail_freshness for days that are not loaded)." : null));
         }, cancellationToken);
 
     private object Money(RetailMoneyFigures m) => new

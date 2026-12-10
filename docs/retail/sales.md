@@ -39,6 +39,15 @@
   как у остальных инструментов.
 * **Неделя** — ISO, с понедельника по воскресенье (`date_trunc('week')` в PostgreSQL), метка недели — дата понедельника.
   **Месяц** — календарный, метка `yyyy-MM`. Крайние неделя и месяц содержат только дни внутри периода.
+* **День недели** (`group_by=weekday`): дни периода, сложенные по дню недели, метки `1_monday` … `7_sunday`. В периоде
+  одних дней недели бывает больше других, поэтому у строки есть `net_per_day` — чистая выручка на один такой день с
+  продажами. Сравнивать дни недели нужно по нему, ответ об этом говорит.
+* **Час** (`group_by=hour`): часы суток `00` … `23` по местному времени точки (`retail_branches.timezone`, иначе
+  `Retail:DefaultTimezone`), сложенные за период; `09` — это 09:00–09:59. Час берётся из времени чека (`sold_at`), чек
+  относится к часу, в котором он пробит. `net_per_day` делит выручку часа на все дни с продажами периода в этой валюте,
+  а не только на дни, когда в этот час были продажи: редкий час не выглядит оживлённым.
+* **Средний чек** есть у каждой строки, у итога периода и у каждой точки в `retail_compare_branches`; по нему можно
+  ранжировать точки (`metric=average_receipt`, без доли: средние не складываются). Модель не делит суммы сама.
 * **Сравнение** (`compare_to`): `previous_period` — столько же дней, сколько в периоде, сразу перед ним; `last_year` — те
   же даты годом раньше. Изменение в процентах считается только внутри одной валюты, когда в сравниваемом периоде выручка
   не равна 0. Если в сравниваемом периоде дней с продажами меньше, чем в текущем, ответ об этом говорит.
@@ -52,7 +61,7 @@
 
 | Инструмент | Таблицы | Индексы | Сортировка и курсор |
 |---|---|---|---|
-| `retail_sales_summary` | `retail_sales_daily_branch` (деньги, чеки), `retail_sales_daily` (себестоимость) | PK `(tenant_id, branch_id, sale_date, currency)`; PK `(tenant_id, branch_id, sale_date, item_id, currency)` | группа, валюта; курсор — ключ последней строки |
+| `retail_sales_summary` | `retail_sales_daily_branch` (деньги, чеки), `retail_sales_daily` (себестоимость); для `hour` — `retail_sale_lines` и `retail_sale_documents` (у агрегатов нет времени) | PK `(tenant_id, branch_id, sale_date, currency)`; PK `(tenant_id, branch_id, sale_date, item_id, currency)`; для `hour` — индекс `retail_sale_lines (tenant_id, branch_id, sale_date)` и PK `retail_sale_documents (tenant_id, sale_date, id)` | группа, валюта; курсор — ключ последней строки |
 | `retail_top_items` | `retail_sales_daily`, `retail_item_branch_state` (остаток), `retail_items` (название, категория) | PK `retail_sales_daily`; PK `(tenant_id, branch_id, item_id)`; PK `retail_items (tenant_id, id)` | валюта; метрика по убыванию (top) или возрастанию (bottom); `item_id`; keyset в SQL |
 | `retail_item_sales` | `retail_sales_daily`, `retail_items` (поиск товара) | PK `retail_sales_daily`; индексы поиска `retail_items` | период, валюта |
 | `retail_compare_branches` | `retail_sales_daily_branch`, `retail_sales_daily` (количество, себестоимость) | первичные ключи обеих таблиц | валюта, место; курсор — ключ последней строки |

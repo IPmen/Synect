@@ -6,22 +6,22 @@ namespace Synect.Application.Retail.Queries;
 
 /// <summary>
 /// A stock batch that expires within the horizon (or has expired): days left from today, the average daily sales of its item
-/// in its pharmacy and how much of it will not sell before it expires, selling the earliest expiry first.
+/// in its store and how much of it will not sell before it expires, selling the earliest expiry first.
 /// </summary>
 public sealed record RetailExpiryRow(string BranchCode, string BranchName, RetailItemRef Item, string? Series, DateOnly ExpiryDate, int DaysLeft,
     decimal Quantity, RetailStockValue? Value, decimal? AveragePerDay, decimal? DaysToSell, decimal QuantityAtRisk, RetailStockValue? ValueAtRisk, string State);
 
-/// <summary>Pharmacies whose stock has rows without an expiry date: those rows are not checked.</summary>
+/// <summary>Stores whose stock has rows without an expiry date: those rows are not checked.</summary>
 public sealed record RetailExpiryGap(string BranchCode, string BranchName, long RowsWithoutExpiry, bool HasAnyExpiry);
 
-/// <param name="UnknownBranches">Pharmacies with expiring batches but no loaded sales: whether those batches sell in time is unknown.</param>
+/// <param name="UnknownBranches">Stores with expiring batches but no loaded sales: whether those batches sell in time is unknown.</param>
 public sealed record RetailExpiryAnswer(IReadOnlyList<RetailExpiryRow> Rows, DateOnly Today, DateOnly Horizon, int WindowDays, long ExpiredRows, long AtRiskRows,
     IReadOnlyList<RetailStockValue> ExpiredValue, IReadOnlyList<RetailStockValue> AtRiskValue, IReadOnlyList<RetailExpiryGap> Gaps, long UnknownRows,
     IReadOnlyList<string> UnknownBranches);
 
 /// <summary>
 /// Expiring stock of the retail module (docs/retail/stock.md, «Сроки годности»). Reads retail_stock batches with an expiry
-/// date, retail_prices (current prices), retail_sales_daily (the average sales of the window ending at the pharmacy's last
+/// date, retail_prices (current prices), retail_sales_daily (the average sales of the window ending at the store's last
 /// loaded sales day) and the load state. Days left count from today (the business day, Retail:DayOffset), not from the
 /// snapshot: a batch expires on its date whatever the software last sent. Batches of an item are sold earliest expiry first.
 /// </summary>
@@ -31,7 +31,7 @@ public sealed partial class RetailStockQueries
     public const string StateAtRisk = "will_not_sell_in_time";
     public const string StateSells = "sells_in_time";
 
-    /// <summary>The pharmacy has no loaded sales (e.g. a 1C source without receipts): no estimate, neither at risk nor safe.</summary>
+    /// <summary>The store has no loaded sales (e.g. a 1C source without receipts): no estimate, neither at risk nor safe.</summary>
     public const string StateUnknown = "sell_through_unknown";
 
     public Task<RetailPage<RetailExpiryAnswer>> ExpiringStockAsync(string? branch, string? item, int withinDays, bool includeExpired, string valueAt, int windowDays,
@@ -52,8 +52,8 @@ public sealed partial class RetailStockQueries
             var batches = await batchQuery.Select(s => new { s.BranchId, s.ItemId, s.Series, Expiry = s.ExpiryDate!.Value, s.Quantity, s.CostMinor, s.Currency })
                 .ToListAsync(token);
 
-            // Rows without an expiry date per pharmacy, and whether the pharmacy sends expiry dates at all.
-            // Rows without an expiry date count within the item asked; whether a pharmacy sends expiry dates at all, over all its stock.
+            // Rows without an expiry date per store, and whether the store sends expiry dates at all.
+            // Rows without an expiry date count within the item asked; whether a store sends expiry dates at all, over all its stock.
             var all = items is null;
             var asked = items ?? [];
             var perBranch = await db.RetailStock.AsNoTracking().Where(s => ids.Contains(s.BranchId) && s.Quantity > 0).GroupBy(s => s.BranchId)
@@ -70,7 +70,7 @@ public sealed partial class RetailStockQueries
                     .Select(p => new { p.BranchId, p.ItemId, p.ValidFrom, p.PriceMinor, p.Currency }).ToListAsync(token))
                 .GroupBy(p => (p.BranchId, p.ItemId)).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.ValidFrom).First());
 
-            // Average daily sales of the window ending at each pharmacy's last loaded sales day (over the loaded days of it).
+            // Average daily sales of the window ending at each store's last loaded sales day (over the loaded days of it).
             var windows = new Dictionary<Guid, (DateOnly Start, DateOnly End, int Days)>();
             foreach (var b in branches)
             {
@@ -106,7 +106,7 @@ public sealed partial class RetailStockQueries
                     }
                     else if (!windows.ContainsKey(b.Id))
                     {
-                        // No sales loaded for this pharmacy: zero sales is not known, so nothing is called at risk.
+                        // No sales loaded for this store: zero sales is not known, so nothing is called at risk.
                         atRisk = 0m;
                         state = StateUnknown;
                     }
@@ -129,7 +129,7 @@ public sealed partial class RetailStockQueries
                 }
             }
 
-            // Earliest expiry first, then pharmacy, item and series; the keyset is the same string key (dates as yyyy-MM-dd sort in order).
+            // Earliest expiry first, then store, item and series; the keyset is the same string key (dates as yyyy-MM-dd sort in order).
             static string[] Key(RetailExpiryRow r) => [r.ExpiryDate.ToString("yyyy-MM-dd", Inv), r.BranchCode, r.Item.Name, r.Item.ItemId.ToString(), r.Series ?? ""];
             var ordered = rows.Select(r => (Row: r, Key: Key(r))).OrderBy(x => x.Key, KeyComparer.Instance).ToList();
             var from = after is null ? 0 : ordered.FindIndex(x => KeyComparer.Instance.Compare(x.Key, after) > 0);

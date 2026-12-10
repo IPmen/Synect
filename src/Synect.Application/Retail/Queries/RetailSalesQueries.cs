@@ -6,7 +6,7 @@ using Synect.Domain.Retail;
 
 namespace Synect.Application.Retail.Queries;
 
-/// <summary>Money figures of one group (bucket, pharmacy or item) in ONE currency (docs/retail/sales.md).</summary>
+/// <summary>Money figures of one group (bucket, store or item) in ONE currency (docs/retail/sales.md).</summary>
 /// <param name="NetMinor">Net revenue = SUM(amount_minor) of the lines (returns and storno negative) = revenue_minor of the aggregates.</param>
 /// <param name="SalesMinor">Sales before returns = net + returns.</param>
 /// <param name="ReturnsMinor">Returns and storno as a positive amount = returns_minor.</param>
@@ -18,10 +18,29 @@ public sealed record RetailMoneyFigures(string Currency, long NetMinor, long Sal
 
 public sealed record RetailSummaryRow(string Bucket, string? BranchCode, RetailMoneyFigures Money, long Receipts, long ReturnReceipts, long Lines, int Days, long CostLines = 0)
 {
-    public long? AverageReceiptMinor => Receipts > 0 ? (long)Math.Round((decimal)Money.SalesMinor / Receipts, MidpointRounding.AwayFromZero) : null;
+    public long? AverageReceiptMinor => RetailAverages.Receipt(Money.SalesMinor, Receipts);
+
+    /// <summary>
+    /// Net revenue per day with sales, for group_by weekday (the days of that weekday) and hour (every day with sales in the
+    /// period, so that a rarely busy hour is not inflated); null for the other groupings.
+    /// </summary>
+    public long? NetPerDayMinor { get; init; }
 }
 
-public sealed record RetailCurrencyTotal(RetailMoneyFigures Money, long Receipts, int Days);
+/// <summary>Averages the answers give, so that the model never divides amounts itself.</summary>
+public static class RetailAverages
+{
+    /// <summary>Average receipt = sales before returns / sale receipts (rounded half away from zero); null without receipts.</summary>
+    public static long? Receipt(long salesMinor, long receipts) =>
+        receipts > 0 ? (long)Math.Round((decimal)salesMinor / receipts, MidpointRounding.AwayFromZero) : null;
+
+    public static long? PerDay(long minor, long days) => days > 0 ? (long)Math.Round((decimal)minor / days, MidpointRounding.AwayFromZero) : null;
+}
+
+public sealed record RetailCurrencyTotal(RetailMoneyFigures Money, long Receipts, int Days)
+{
+    public long? AverageReceiptMinor => RetailAverages.Receipt(Money.SalesMinor, Receipts);
+}
 
 public sealed record RetailComparison(DatePeriod Period, IReadOnlyList<RetailCurrencyTotal> Totals, IReadOnlyList<RetailChange> Changes, bool LessData);
 
@@ -38,7 +57,11 @@ public sealed record RetailItemSalesRow(string Bucket, decimal Quantity, decimal
 
 public sealed record RetailItemSales(IReadOnlyList<RetailItemRef> Items, IReadOnlyList<RetailItemSalesRow> Rows);
 
-public sealed record RetailBranchRow(int Rank, string BranchCode, string BranchName, RetailMoneyFigures Money, decimal Quantity, long Receipts, decimal Share);
+/// <param name="Share">Share of the chain total of the metric in this currency; null for average_receipt (averages do not add up).</param>
+public sealed record RetailBranchRow(int Rank, string BranchCode, string BranchName, RetailMoneyFigures Money, decimal Quantity, long Receipts, decimal? Share)
+{
+    public long? AverageReceiptMinor => RetailAverages.Receipt(Money.SalesMinor, Receipts);
+}
 
 public sealed record RetailBranchComparison(IReadOnlyList<RetailBranchRow> Rows, IReadOnlyList<RetailFreshnessEntry> WithoutData);
 
@@ -48,7 +71,7 @@ public sealed record RetailReturnRow(string Group, string? BranchCode, RetailIte
     public decimal? Share => SalesMinor > 0 ? Math.Round((decimal)ReturnsMinor / SalesMinor, 4) : null;
 }
 
-/// <summary>A page of sales rows with the cursor, the freshness of the pharmacies and the pharmacies themselves.</summary>
+/// <summary>A page of sales rows with the cursor, the freshness of the stores and the stores themselves.</summary>
 /// <param name="Lines">Sale lines behind the answer.</param>
 /// <param name="CostLines">Those of them with a known cost.</param>
 public sealed record RetailPage<T>(T Data, string? NextCursor, RetailFreshnessReport Freshness, IReadOnlyList<RetailBranch> Branches, long Lines, long CostLines)
@@ -59,17 +82,18 @@ public sealed record RetailPage<T>(T Data, string? NextCursor, RetailFreshnessRe
 
 /// <summary>
 /// Sales queries of the retail module (docs/retail/sales.md). They read the aggregates only: retail_sales_daily_branch (per
-/// pharmacy, day and currency), retail_sales_daily (per pharmacy, day, item and currency) and retail_item_branch_state (stock
-/// of an item in a pharmacy); never retail_sale_lines. Every key starts with (tenant_id, branch_id, sale_date), so a period of
-/// some pharmacies is a range scan of the primary keys. Amounts are per currency and never added across currencies.
+/// store, day and currency), retail_sales_daily (per store, day, item and currency) and retail_item_branch_state (stock
+/// of an item in a store); never retail_sale_lines. Every key starts with (tenant_id, branch_id, sale_date), so a period of
+/// some stores is a range scan of the primary keys. Amounts are per currency and never added across currencies.
 /// </summary>
-public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> analytics, TimeProvider time, RetailQueries items)
+public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> analytics, TimeProvider time, RetailQueries items,
+    IOptions<RetailOptions> retail)
 {
-    public static readonly IReadOnlyList<string> GroupBy = ["day", "week", "month", "branch"];
+    public static readonly IReadOnlyList<string> GroupBy = ["day", "week", "month", "branch", "weekday", "hour"];
     public static readonly IReadOnlyList<string> Granularities = ["day", "week", "month"];
     public static readonly IReadOnlyList<string> CompareTo = ["previous_period", "last_year"];
     public static readonly IReadOnlyList<string> TopMetrics = ["revenue", "quantity", "margin"];
-    public static readonly IReadOnlyList<string> BranchMetrics = ["revenue", "quantity", "receipts", "margin", "returns"];
+    public static readonly IReadOnlyList<string> BranchMetrics = ["revenue", "quantity", "receipts", "average_receipt", "margin", "returns"];
     public static readonly IReadOnlyList<string> ReturnGroups = ["item", "branch", "day"];
 
     private Guid TenantId => tenant.TenantId ?? throw new InvalidOperationException("Retail queries require a tenant context.");
@@ -109,6 +133,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
     private async Task<List<RetailSummaryRow>> SummaryRowsAsync(DatePeriod period, IReadOnlyList<RetailBranch> branches, string groupBy, CancellationToken ct)
     {
         if (branches.Count == 0) return [];
+        if (groupBy == "hour") return await HourRowsAsync(period, branches, ct);
         var bucket = BucketSql(groupBy);
         var ids = branches.Select(b => b.Id).ToArray();
         var sql = new Sql().Raw($"select {bucket} as bucket, d.currency, sum(d.revenue_minor) as net, sum(d.returns_minor) as returns, " +
@@ -127,7 +152,46 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
             var net = (long)r.Net;
             var returns = (long)r.Returns;
             return new RetailSummaryRow(groupBy == "branch" ? codes.GetValueOrDefault(r.Bucket, r.Bucket) : r.Bucket, groupBy == "branch" ? codes.GetValueOrDefault(r.Bucket) : null,
-                new RetailMoneyFigures(r.Currency, net, net + returns, returns, c), r.Receipts, r.ReturnReceipts, r.Lines, (int)r.Days, r.CostLines);
+                new RetailMoneyFigures(r.Currency, net, net + returns, returns, c), r.Receipts, r.ReturnReceipts, r.Lines, (int)r.Days, r.CostLines)
+            {
+                NetPerDayMinor = groupBy == "weekday" ? RetailAverages.PerDay(net, r.Days) : null,
+            };
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Sales per hour of the day (00..23, the store's local time: retail_branches.timezone, else Retail:DefaultTimezone),
+    /// summed over the period. The aggregates have no time, so this reads the receipt lines with their receipts
+    /// (retail_sale_lines by (tenant_id, branch_id, sale_date), as the aggregates are built: lines of receipts not deleted).
+    /// Net per day divides by the days with sales of the period in that currency.
+    /// </summary>
+    private async Task<List<RetailSummaryRow>> HourRowsAsync(DatePeriod period, IReadOnlyList<RetailBranch> branches, CancellationToken ct)
+    {
+        var ids = branches.Select(b => b.Id).ToArray();
+        var sale = nameof(RetailDocKind.Sale);
+        var sql = new Sql().Raw("select to_char(doc.sold_at at time zone coalesce(b.timezone, ").P(retail.Value.DefaultTimezone).Raw("), 'HH24') as bucket, " +
+                                "l.currency, sum(l.amount_minor) as net, -sum(case when doc.doc_kind <> ").P(sale).Raw(" then l.amount_minor else 0 end) as returns, " +
+                                "count(distinct case when doc.doc_kind = ").P(sale).Raw(" then doc.id end) as receipts, " +
+                                "count(distinct case when doc.doc_kind <> ").P(sale).Raw(" then doc.id end) as return_receipts, count(*) as lines, " +
+                                "count(l.cost_minor) as cost_lines, sum(l.cost_minor) as cost, count(distinct l.sale_date) as days " +
+                                "from retail_sale_lines l join retail_sale_documents doc on doc.tenant_id = l.tenant_id and doc.sale_date = l.sale_date and doc.id = l.document_id " +
+                                "and not doc.is_deleted join retail_branches b on b.tenant_id = l.tenant_id and b.id = l.branch_id where l.tenant_id = ").P(TenantId)
+            .Raw(" and not l.is_deleted and l.branch_id = any(").P(ids).Raw(") and l.sale_date between ").P(period.From).Raw(" and ").P(period.To)
+            .Raw(" group by 1, l.currency");
+        var rows = await db.Database.SqlQuery<HourRow>(sql.Build()).ToListAsync(ct);
+        var daysSql = new Sql().Raw("select d.currency as bucket, d.currency, count(distinct d.sale_date) as days from retail_sales_daily_branch d where d.tenant_id = ").P(TenantId)
+            .Raw(" and d.branch_id = any(").P(ids).Raw(") and d.sale_date between ").P(period.From).Raw(" and ").P(period.To).Raw(" group by d.currency");
+        var days = (await db.Database.SqlQuery<DaysRow>(daysSql.Build()).ToListAsync(ct)).ToDictionary(r => r.Currency, r => r.Days, StringComparer.Ordinal);
+        return rows.Select(r =>
+        {
+            var net = (long)r.Net;
+            var returns = (long)r.Returns;
+            long? cost = r.Lines > 0 && r.CostLines == r.Lines ? (long?)r.Cost : null;
+            return new RetailSummaryRow(r.Bucket, null, new RetailMoneyFigures(r.Currency, net, net + returns, returns, cost), r.Receipts, r.ReturnReceipts, r.Lines,
+                (int)r.Days, r.CostLines)
+            {
+                NetPerDayMinor = RetailAverages.PerDay(net, days.GetValueOrDefault(r.Currency)),
+            };
         }).ToList();
     }
 
@@ -144,7 +208,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
 
     /// <summary>
     /// Top or bottom items of the period by metric, ranked within each currency. Bottom: only items with stock &gt; 0 in these
-    /// pharmacies (retail_item_branch_state), including items without sales (metric 0, no currency).
+    /// stores (retail_item_branch_state), including items without sales (metric 0, no currency).
     /// </summary>
     public Task<RetailPage<IReadOnlyList<RetailTopRow>>> TopItemsAsync(DatePeriod period, string? branch, string metric, bool bottom, string? category, int limit,
         string? cursor, TimeSpan staleAfter, CancellationToken ct) =>
@@ -206,7 +270,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
 
     // ---- retail_item_sales -------------------------------------------------------------------------------------
 
-    /// <summary>Sales of one product (the items with one search_key: the same product in the pharmacies' own databases).</summary>
+    /// <summary>Sales of one product (the items with one search_key: the same product in the stores' own databases).</summary>
     public Task<RetailPage<RetailItemSales>> ItemSalesAsync(string item, DatePeriod period, string? branch, string granularity, int limit, string? cursor,
         TimeSpan staleAfter, CancellationToken ct) =>
         RunAsync(async token =>
@@ -255,8 +319,8 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
     // ---- retail_compare_branches -------------------------------------------------------------------------------
 
     /// <summary>
-    /// Pharmacies side by side, ranked by the metric within each currency, with the share of each in the chain total of that
-    /// currency. Pharmacies without data for the period (not connected, never loaded, no sales in the period) are listed apart
+    /// Stores side by side, ranked by the metric within each currency, with the share of each in the chain total of that
+    /// currency. Stores without data for the period (not connected, never loaded, no sales in the period) are listed apart
     /// with their state, never as zeros; partly loaded ones are ranked with what they have and named in the coverage note.
     /// </summary>
     public Task<RetailPage<RetailBranchComparison>> CompareBranchesAsync(DatePeriod period, string? branches, string metric, int limit, string? cursor,
@@ -274,12 +338,13 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
             var qty = (await db.Database.SqlQuery<QtyRow>(qtySql.Build()).ToListAsync(token)).ToDictionary(r => (r.Bucket, r.Currency), r => r.Qty);
             var byCode = scope.ToDictionary(b => b.Code, StringComparer.Ordinal);
             var report = await FreshnessAsync(scope, period, staleAfter, token);
-            // Ranked: every pharmacy with sales rows in the period (partly loaded ones too: the note names them); without_data: the rest.
+            // Ranked: every store with sales rows in the period (partly loaded ones too: the note names them); without_data: the rest.
             var covered = report.Entries.Where(e => e.HasData).Select(e => e.Branch).ToHashSet(StringComparer.Ordinal);
             decimal Value(RetailSummaryRow r) => metric switch
             {
                 "quantity" => qty.GetValueOrDefault((byCode[r.Bucket].Id.ToString(), r.Money.Currency)),
                 "receipts" => r.Receipts,
+                "average_receipt" => r.AverageReceiptMinor ?? 0,
                 "margin" => r.Money.MarginMinor ?? 0,
                 "returns" => r.Money.ReturnsMinor,
                 _ => r.Money.NetMinor,
@@ -290,7 +355,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
                     var total = g.Sum(Value);
                     return g.OrderByDescending(Value).ThenBy(r => r.Bucket, StringComparer.Ordinal).Select((r, i) =>
                         new RetailBranchRow(i + 1, r.Bucket, byCode[r.Bucket].Name, r.Money, qty.GetValueOrDefault((byCode[r.Bucket].Id.ToString(), r.Money.Currency)),
-                            r.Receipts, total != 0 ? Math.Round(Value(r) / total, 4) : 0));
+                            r.Receipts, metric == "average_receipt" ? null : total != 0 ? Math.Round(Value(r) / total, 4) : 0));
                 }).ToList();
             var withRows = rows.Select(r => r.BranchCode).ToHashSet(StringComparer.Ordinal);
             var without = report.Entries.Where(e => !withRows.Contains(e.Branch)).ToList();
@@ -301,7 +366,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
 
     // ---- retail_returns ----------------------------------------------------------------------------------------
 
-    /// <summary>Returns and storno by item, pharmacy or day, with their share of the sales before returns, per currency.</summary>
+    /// <summary>Returns and storno by item, store or day, with their share of the sales before returns, per currency.</summary>
     public Task<RetailPage<IReadOnlyList<RetailReturnRow>>> ReturnsAsync(DatePeriod period, string? branch, string groupBy, int limit, string? cursor,
         TimeSpan staleAfter, CancellationToken ct) =>
         RunAsync(async token =>
@@ -331,12 +396,14 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
 
     // ---- shared ------------------------------------------------------------------------------------------------
 
-    /// <summary>Bucket of a day: the day; the ISO week (Monday, date_trunc('week')); the first day of the month; the pharmacy.</summary>
+    /// <summary>Bucket of a day: the day; the ISO week (Monday, date_trunc('week')); the first day of the month; the store.</summary>
     private static string BucketSql(string groupBy) => groupBy switch
     {
         "week" => "to_char(date_trunc('week', d.sale_date)::date, 'YYYY-MM-DD')",
         "month" => "to_char(date_trunc('month', d.sale_date)::date, 'YYYY-MM')",
         "branch" => "d.branch_id::text",
+        // ISO weekday and its English name: 1_monday .. 7_sunday (to_char 'fmday' is not localized).
+        "weekday" => "extract(isodow from d.sale_date)::int::text || '_' || to_char(d.sale_date, 'fmday')",
         _ => "to_char(d.sale_date, 'YYYY-MM-DD')",
     };
 
@@ -358,7 +425,7 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
     private async Task<IReadOnlyList<RetailBranch>> BranchesAsync(string? branch, CancellationToken ct) =>
         RetailQueries.ResolveBranches(await db.RetailBranches.AsNoTracking().ToListAsync(ct), branch);
 
-    /// <summary>retail_freshness for the sales of the period: no_data_in_period for a pharmacy without aggregate rows in it.</summary>
+    /// <summary>retail_freshness for the sales of the period: no_data_in_period for a store without aggregate rows in it.</summary>
     private async Task<RetailFreshnessReport> FreshnessAsync(IReadOnlyList<RetailBranch> branches, DatePeriod period, TimeSpan staleAfter, CancellationToken ct,
         IReadOnlyList<string>? groups = null)
     {
@@ -413,6 +480,27 @@ public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenan
         public long ReturnReceipts { get; set; }
         public long Lines { get; set; }
         public long CostLines { get; set; }
+        public long Days { get; set; }
+    }
+
+    private sealed class HourRow
+    {
+        public string Bucket { get; set; } = "";
+        public string Currency { get; set; } = "";
+        public decimal Net { get; set; }
+        public decimal Returns { get; set; }
+        public long Receipts { get; set; }
+        public long ReturnReceipts { get; set; }
+        public long Lines { get; set; }
+        public long CostLines { get; set; }
+        public decimal? Cost { get; set; }
+        public long Days { get; set; }
+    }
+
+    private sealed class DaysRow
+    {
+        public string Bucket { get; set; } = "";
+        public string Currency { get; set; } = "";
         public long Days { get; set; }
     }
 

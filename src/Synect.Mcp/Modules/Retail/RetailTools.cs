@@ -27,29 +27,31 @@ public sealed class RetailMcpModule : ISynectModule
 
     public void ConfigureServices(IServiceCollection services) => services.AddSynectRetail();
 
-    private const string Freshness = "Read retail_freshness first: name the pharmacies without data and say \"по N из M аптек\" when a total leaves some out.";
+    private const string Freshness = "Read retail_freshness first: name the stores without data and say \"по N из M аптек\" (магазинов: the word the organization uses) when a total leaves some out.";
 
     /// <summary>The presentation of every retail tool (the core tools keep theirs in AnswerFormats.ByTool).</summary>
     public IReadOnlyDictionary<string, ModuleAnswerFormat> AnswerFormats => new Dictionary<string, ModuleAnswerFormat>(StringComparer.Ordinal)
     {
-        [RetailTools.FindItems] = new("table", "fact", ShowRows: 10, Hint: "Name, form, dosage and pack of each item; say which pharmacy has it."),
-        [RetailTools.Prices] = new("comparison", "fact", ShowRows: 10, Hint: "Price per pharmacy with the date of the last change, then the spread per currency."),
+        [RetailTools.FindItems] = new("table", "fact", ShowRows: 10, Hint: "Name and pack (form and dosage for medicines) of each item; say which store has it."),
+        [RetailTools.Prices] = new("comparison", "fact", ShowRows: 10, Hint: "Price per store with the date of the last change, then the spread per currency."),
         [RetailSalesTools.SalesSummary] = new("chart", "fact", Chart: "line", Hint: "The net revenue of the period per currency first, sales and returns apart; margin only when shown. " + Freshness),
         [RetailSalesTools.TopItems] = new("chart", "fact", Chart: "bar", ShowRows: 10, Hint: "Ranked within each currency; for bottom say these items are in stock. " + Freshness),
         [RetailSalesTools.ItemSales] = new("chart", "fact", Chart: "line", Hint: "Quantity and net revenue per period; returns apart. " + Freshness),
-        [RetailSalesTools.CompareBranches] = new("comparison", "fact", ShowRows: 10, Hint: "Rank and share of each pharmacy per currency; list the pharmacies without data apart, never as zero. " + Freshness),
+        [RetailSalesTools.CompareBranches] = new("comparison", "fact", ShowRows: 10, Hint: "Rank and share of each store per currency; list the stores without data apart, never as zero. " + Freshness),
         [RetailSalesTools.Returns] = new("table", "fact", ShowRows: 10, Hint: "Returned amount and its share of sales per currency. " + Freshness),
         [RetailStockTools.Stock] = new("table", "fact", ShowRows: 10, Hint: "Quantity as of the snapshot time (as_of), not 'now'; value per currency. " + Freshness),
         [RetailStockTools.StaleStock] = new("issues", "estimate", ShowRows: 5, Hint: "Never call an item illiquid without \"по данным кассы за N дней\"; is_history_short is not stale; counted from reference_date. " + Freshness),
         [RetailStockTools.StockCover] = new("table", "estimate", ShowRows: 10, Hint: "Days of stock as an estimate from the average sales of the loaded window; no number for no_sales_in_window. " + Freshness),
-        [RetailStockTools.ExpiringStock] = new("issues", "estimate", ShowRows: 10, Hint: "First the expired value and the value at risk per currency, then the batches (item, pharmacy, series, expiry date, days left, quantity at risk). Name the pharmacies that send no expiry dates. " + Freshness),
+        [RetailStockTools.ExpiringStock] = new("issues", "estimate", ShowRows: 10, Hint: "First the expired value and the value at risk per currency, then the batches (item, store, series, expiry date, days left, quantity at risk). Name the stores that send no expiry dates. " + Freshness),
     };
 }
 
 internal static class RetailText
 {
     public const string About =
-        " Retail data (pharmacies, shops) is what the pharmacy software sent to Synect; read retail_freshness in data: per pharmacy and data" +
+        " Retail data is what the store software (cash register, 1C) sent to Synect; a store is a point of sale of the organization:" +
+        " a pharmacy, a shop, a supermarket. Call the stores as the organization does: their names show it (аптека, магазин, маркет)," +
+        " and never call a shop a pharmacy or the other way round. Read retail_freshness in data: per store and data" +
         " group (items, stock, sales) whether data is there and how fresh. Money is {amount_minor, amount, currency}; amounts of different" +
         " currencies are never added. Reads only the Synect database." + Rules;
 
@@ -58,12 +60,12 @@ internal static class RetailText
     /// accountants too).
     /// </summary>
     public const string Rules =
-        " Rules: read retail_freshness first. A chain total covers only the pharmacies with data: say \"по N из M аптек\" and name the" +
+        " Rules: read retail_freshness first. A chain total covers only the stores with data: say \"по N из M аптек\" (магазинов) and name the" +
         " missing ones with the reason. Call an item stale or illiquid only with the data window (\"по данным кассы за N дней\")." +
         " Show cost and margin only when the answer has them (a note \"Cost is known for N of M sale lines\" means it does not)." +
-        " Pharmacy data is loaded once a day: today's sales are normally not there yet, which is not an error.";
+        " Store data is loaded once a day: today's sales are normally not there yet, which is not an error.";
 
-    public const string Branch = "Pharmacy code or name; default all pharmacies. An unknown or ambiguous name returns the list of pharmacies.";
+    public const string Branch = "Store code or name; default all stores. An unknown or ambiguous name returns the list of stores.";
 }
 
 /// <summary>
@@ -76,11 +78,11 @@ public sealed class RetailTools(ToolRunner runner, Presenter p, RetailQueries qu
     public const string FindItems = "retail_find_items";
     public const string Prices = "retail_prices";
 
-    [McpServerTool(Name = FindItems, Title = "Find pharmacy items", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Finds items (medicines, goods) of the organization's pharmacies by name in any spelling (Russian, Uzbek Cyrillic or Latin, " +
+    [McpServerTool(Name = FindItems, Title = "Find store items", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Finds items (medicines, goods) of the organization's stores by name in any spelling (Russian, Uzbek Cyrillic or Latin, " +
                  "with dosage, form and pack: «парацетамол 500», «paratsetamol tab 500 mg n10», «Ўткир таблетка») or by exact barcode. Order: " +
                  "exact barcode, then every word of the query in the item name, then a fuzzy match. Returns item_id, name, form, dosage, pack, " +
-                 "barcodes and the pharmacy (null = common to every pharmacy of a chain's central database). Examples: «Есть ли у нас " +
+                 "barcodes and the store (null = common to every store of a chain's central database). Examples: «Есть ли у нас " +
                  "амоксициллин?», «Найди товар 4780000000011», «Paratsetamol bormi?»." + RetailText.About)]
     public Task<CallToolResult> FindItemsAsync(
         [Description("Name in any spelling, or a barcode (8-14 digits).")] string query,
@@ -96,12 +98,12 @@ public sealed class RetailTools(ToolRunner runner, Presenter p, RetailQueries qu
                 runner.Options.StaleAfter, ct));
             var rows = r.Rows.Select(Item).ToList();
             return new ToolOutput(new { Items = rows, RetailFreshness = Freshness(r.Freshness) }, rows.Count, null, r.NextCursor, r.NextCursor is not null,
-                Notes(r.Freshness, rows.Count == 0 ? "No item matches the query in these pharmacies." : null));
+                Notes(r.Freshness, rows.Count == 0 ? "No item matches the query in these stores." : null));
         }, cancellationToken);
 
-    [McpServerTool(Name = Prices, Title = "Pharmacy prices", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [Description("Current prices of an item in the organization's pharmacies: price per pharmacy with the date of its last change (valid_from) " +
-                 "and the spread (min, max, number of pharmacies) per currency. The item is found like retail_find_items (name in any spelling " +
+    [McpServerTool(Name = Prices, Title = "Store prices", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
+    [Description("Current prices of an item in the organization's stores: price per store with the date of its last change (valid_from) " +
+                 "and the spread (min, max, number of stores) per currency. The item is found like retail_find_items (name in any spelling " +
                  "or barcode); several matching items are listed separately. Examples: «Сколько стоит парацетамол в наших аптеках?», «Где " +
                  "ибупрофен дороже?», «Narxlar farqi qancha?»." + RetailText.About)]
     public Task<CallToolResult> PricesAsync(
@@ -125,8 +127,8 @@ public sealed class RetailTools(ToolRunner runner, Presenter p, RetailQueries qu
             var withoutPrice = r.Rows.Where(x => x.Prices.Count == 0).Select(x => x.Item.Name).Take(5).ToList();
             return new ToolOutput(new { Items = rows, RetailFreshness = Freshness(r.Freshness) }, rows.Count, null, r.NextCursor, r.NextCursor is not null,
                 Notes(r.Freshness,
-                    rows.Count == 0 ? "No item matches the query in these pharmacies." : null,
-                    withoutPrice.Count > 0 ? "Some matching items have no current price in these pharmacies." : null));
+                    rows.Count == 0 ? "No item matches the query in these stores." : null,
+                    withoutPrice.Count > 0 ? "Some matching items have no current price in these stores." : null));
         }, cancellationToken);
 
     private object Item(RetailItemMatch i) => new
@@ -160,7 +162,7 @@ public sealed class RetailTools(ToolRunner runner, Presenter p, RetailQueries qu
     private static string Required(ToolArgs a, string name, string? value) =>
         a.OptionalText(name, value) ?? throw new ToolArgumentException($"Parameter '{name}' is required: an item name in any spelling or a barcode.");
 
-    /// <summary>Wrong arguments of the module (pharmacy, cursor) become invalid_argument answers with their message.</summary>
+    /// <summary>Wrong arguments of the module (store, cursor) become invalid_argument answers with their message.</summary>
     private static async Task<T> Call<T>(Func<Task<T>> query)
     {
         try { return await query(); }

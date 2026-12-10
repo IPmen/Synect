@@ -10,18 +10,18 @@ public static class ToolExamples
 {
     public static readonly IReadOnlyDictionary<string, string> Uzbek = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        // Retail module (pharmacy owner's questions; draft like the rest)
+        // Retail module (store owner's questions; draft like the rest)
         ["retail_find_items"] = "«Paratsetamol bormi?», «Ўткир таблетка борми?», «Shtrix-kod 4780000000011 qaysi dori?»",
         ["retail_prices"] = "«Dorixonalarda paratsetamol narxi qancha?», «Парацетамол нархи қайси дорихонада қиммат?»",
         ["retail_sales_summary"] = "«Noyabr oyidagi savdo qancha?», «Ўтган йилга нисбатан савдо қанча ўсди?»",
-        ["retail_top_items"] = "«Eng ko'p sotilgan dorilar qaysilar?», «Қайси дорилар энг кам сотиляпти?»",
+        ["retail_top_items"] = "«Eng ko'p sotilgan dorilar qaysilar?», «Eng ko'p sotilgan mahsulotlar qaysilar?», «Қайси дорилар энг кам сотиляпти?»",
         ["retail_item_sales"] = "«Paratsetamol qancha sotildi?», «Ибупрофен ҳафталар бўйича қанча сотилди?»",
-        ["retail_compare_branches"] = "«Qaysi dorixona ko'proq sotdi?», «Қайси дорихона кўпроқ сотди?»",
+        ["retail_compare_branches"] = "«Qaysi dorixona ko'proq sotdi?», «Qaysi do'kon ko'proq sotdi?», «Қайси дорихона кўпроқ сотди?»",
         ["retail_returns"] = "«Qaytarilgan dorilar qaysilar?», «Қайси дорихонада қайтаришлар кўп?»",
-        ["retail_stock"] = "«Omborda qancha dori bor?», «Чилонзордаги дорихона қолдиқлари»",
+        ["retail_stock"] = "«Omborda qancha dori bor?», «Do'konda qancha sut qoldi?», «Чилонзордаги дорихона қолдиқлари»",
         ["retail_stale_stock"] = "«Uzoq sotilmagan dorilar qaysilar?», «Қайси дорилар уч ойдан бери сотилмаяпти?»",
-        ["retail_stock_cover"] = "«Qaysi dorilar tez orada tugaydi?», «Қайси дорилар тез орада тугайди?»",
-        ["retail_expiring_stock"] = "«Qaysi dorilarning muddati tugayapti?», «Қайси дориларнинг яроқлилик муддати тугаяпти?»",
+        ["retail_stock_cover"] = "«Qaysi dorilar tez orada tugaydi?», «Qaysi mahsulotlar dam olish kunlarigacha tugaydi?», «Қайси дорилар тез орада тугайди?»",
+        ["retail_expiring_stock"] = "«Qaysi dorilarning muddati tugayapti?», «Qaysi sut mahsulotlarining muddati shu hafta tugaydi?», «Қайси дориларнинг яроқлилик муддати тугаяпти?»",
         // Sources and portfolio
         ["get_data_freshness"] = "«Ma'lumotlar qachon yangilangan?», «Bank ko'chirmasi oxirgi marta qachon yuklandi?», «Маълумотлар қачон янгиланган?»",
         ["request_data_refresh"] = "«Bank ma'lumotlarini yangila», «Didoxdan yangi hujjatlarni yukla», «Банк маълумотларини қайта юкла»",
@@ -75,8 +75,10 @@ public static class ToolExamples
             "«1C dagi to'lov topshiriqnomalari», «1С даги тўлов топшириқномалари» (payment_orders)",
 
         // Attention
-        ["attention"] = "«Muhim ogohlantirishlar bormi?», «Муҳим огоҳлантиришлар борми?» (summary); " +
-            "«Nimalarga e'tibor berish kerak?», «Muhim ogohlantirishlar ro'yxati», «Нималарга эътибор бериш керак?», «Қандай огоҳлантиришлар бор?» (items)",
+        ["attention"] = "«Muhim ogohlantirishlar bormi?», «Муҳим огоҳлантиришлар борми?» (summary); " +
+
+            "«Nimalarga e'tibor berish kerak?», «Muhim ogohlantirishlar ro'yxati», «Нималарга эътибор бериш керак?», «Қандай огоҳлантиришлар бор?» (items)",
+
         ["update_attention_item"] = "«Ko'rib chiqildi deb belgila», «Бир ҳафтадан кейин эслат»",
         // Portfolio
         ["organizations_overview"] = "«Barcha mijozlar bo'yicha holat qanday?», «Барча мижозлар бўйича ҳолат қандай?» (portfolio); " +

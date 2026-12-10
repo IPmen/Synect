@@ -98,7 +98,7 @@ public sealed class RetailToolsTests(RetailIsolationFixture f) : IClassFixture<R
         // A deleted item is not shown; nothing found is said.
         var none = await CallAsync(shop, "retail_find_items", new { query = "аскорбинка" });
         Assert.Empty(Names(none));
-        Assert.Contains(none.GetProperty("notes").EnumerateArray(), n => n.GetString() == "No item matches the query in these pharmacies.");
+        Assert.Contains(none.GetProperty("notes").EnumerateArray(), n => n.GetString() == "No item matches the query in these stores.");
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class RetailToolsTests(RetailIsolationFixture f) : IClassFixture<R
         Assert.Contains("A3 (Аптека Чиланзар-2)", message, StringComparison.Ordinal);
 
         var unknown = await CallAsync(shop, "retail_prices", new { item = "парацетамол", branch = "Сергели" });
-        Assert.Contains("No pharmacy matches 'Сергели'", unknown.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains("No store matches 'Сергели'", unknown.GetProperty("error").GetProperty("message").GetString(), StringComparison.Ordinal);
 
         // Exact code and exact name pick one pharmacy even when another name contains it.
         Assert.Single(Names(await CallAsync(shop, "retail_prices", new { item = "парацетамол 500", branch = "a1" })));
@@ -157,8 +157,8 @@ public sealed class RetailToolsTests(RetailIsolationFixture f) : IClassFixture<R
         Assert.Equal(["A1:fresh", "A2:fresh", "A3:not_connected"], freshness.Select(e => $"{e.GetProperty("branch").GetString()}:{e.GetProperty("state").GetString()}"));
         Assert.All(freshness, e => Assert.Equal("items", e.GetProperty("group").GetString()));
         var notes = body.GetProperty("notes").EnumerateArray().Select(n => n.GetString()!).ToList();
-        Assert.Contains(notes, n => n.StartsWith("Totals include 2 of 3 pharmacies; not included (no data): Аптека Чиланзар-2 (A3).", StringComparison.Ordinal));
-        Assert.Contains(notes, n => n == "The pharmacy Аптека Чиланзар-2 (A3) has no connected source: there is no data for it.");
+        Assert.Contains(notes, n => n.StartsWith("Totals include 2 of 3 stores; not included (no data): Аптека Чиланзар-2 (A3).", StringComparison.Ordinal));
+        Assert.Contains(notes, n => n == "The store Аптека Чиланзар-2 (A3) has no connected source: there is no data for it.");
         // Accounting freshness is not part of a module answer.
         Assert.Equal(JsonValueKind.Null, body.GetProperty("data_freshness").ValueKind);
 
@@ -185,6 +185,6 @@ public sealed class RetailToolsTests(RetailIsolationFixture f) : IClassFixture<R
         var key = await f.Host.InTenantAsync(other, sp => sp.GetRequiredService<ApiKeyService>().CreateAsync("other", [ApiKey.ScopeRead], CancellationToken.None));
         var body = await CallAsync(new Shop(other, key, Guid.Empty), "retail_find_items", new { query = "4780000000011" });
         Assert.Empty(Names(body));
-        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString() == "No item matches the query in these pharmacies.");
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString() == "No item matches the query in these stores.");
     }
 }

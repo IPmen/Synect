@@ -107,7 +107,7 @@ public class RetailFreshnessTests
         Assert.False(r.Entries[2].HasData);
         Assert.Equal(["Аптека A3 (A3)"], r.MissingBranches);
         Assert.Equal(2, r.PartialBranches.Count);
-        Assert.StartsWith("Totals include 2 of 3 pharmacies; not included (no data): Аптека A3 (A3); included only partly: (Аптека A1 (A1): sales through 2026-11-26 only)",
+        Assert.StartsWith("Totals include 2 of 3 stores; not included (no data): Аптека A3 (A3); included only partly: (Аптека A1 (A1): sales through 2026-11-26 only)",
             r.Notes[0], StringComparison.Ordinal);
         Assert.Contains("say what is missing", r.Notes[0], StringComparison.Ordinal);
     }
@@ -128,7 +128,7 @@ public class RetailFreshnessTests
         Assert.Equal(4, r.BranchesTotal);
         Assert.Equal(2, r.BranchesCovered);
         Assert.Equal(["Аптека A3 (A3)", "Аптека A4 (A4)"], r.MissingBranches);
-        Assert.StartsWith("Totals include 2 of 4 pharmacies; not included (no data): Аптека A3 (A3), Аптека A4 (A4).", r.Notes[0], StringComparison.Ordinal);
+        Assert.StartsWith("Totals include 2 of 4 stores; not included (no data): Аптека A3 (A3), Аптека A4 (A4).", r.Notes[0], StringComparison.Ordinal);
         Assert.Contains("Do not present them as the whole chain", r.Notes[0], StringComparison.Ordinal);
 
         // All pharmacies with data: no chain note.

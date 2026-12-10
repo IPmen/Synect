@@ -4,11 +4,29 @@ using Synect.Domain.Text;
 
 namespace Synect.Application.Retail.Demo;
 
-/// <summary>Settings of the demo pharmacy chain (docs/retail/demo-data.md).</summary>
+/// <summary>Settings of a demo chain (docs/retail/demo-data.md).</summary>
 /// <param name="Seed">The same seed gives the same data.</param>
 /// <param name="Days">Days of sales history, ending yesterday (400 by default: comparisons with last year work).</param>
-/// <param name="LinesPerDay">Receipt lines a day of an ordinary pharmacy (the leader sells more, the outsider less).</param>
-public sealed record RetailDemoOptions(int Seed = 42, int Days = 400, int LinesPerDay = 300);
+/// <param name="LinesPerDay">Receipt lines a day of an ordinary store (the leader sells more, the outsider less).</param>
+/// <param name="Kind">The chain: a pharmacy chain or a grocery chain (<see cref="RetailDemoKinds"/>).</param>
+public sealed record RetailDemoOptions(int Seed = 42, int Days = 400, int LinesPerDay = 300, string Kind = RetailDemoKinds.Pharmacy);
+
+/// <summary>The demo chains: each has its own source code (demo_*), connection name and default organization.</summary>
+public static class RetailDemoKinds
+{
+    public const string Pharmacy = "pharmacy";
+    public const string Grocery = "grocery";
+    public static readonly IReadOnlyList<string> All = [Pharmacy, Grocery];
+
+    public static string SourceCode(string kind) => kind switch
+    {
+        Pharmacy => RetailSources.DemoPharmacy,
+        Grocery => RetailSources.DemoGrocery,
+        _ => throw new ArgumentException($"Unknown demo chain '{kind}': {string.Join(", ", All)}."),
+    };
+
+    public static string ConnectionName(string kind) => kind == Grocery ? "Демо-магазины (касса)" : "Демо-аптеки (касса)";
+}
 
 /// <summary>A pharmacy of the demo chain.</summary>
 /// <param name="Factor">Sales volume against an ordinary pharmacy (leader 1.6, outsider 0.45).</param>
@@ -16,7 +34,18 @@ public sealed record RetailDemoOptions(int Seed = 42, int Days = 400, int LinesP
 public sealed record RetailDemoBranch(string Code, string Name, double Factor, bool Connected = true, int? HistoryDays = null, bool LastLoadFails = false,
     bool PartialCost = false);
 
-public sealed record RetailDemoItem(string SourceId, string Name, string Category, long PriceMinor, string Barcode, double Weight, bool Cold);
+/// <param name="Cold">Seasonal: sells more in its season (cold remedies in winter, drinks, ice cream and melons in summer).</param>
+public sealed record RetailDemoItem(string SourceId, string Name, string Category, long PriceMinor, string Barcode, double Weight, bool Cold)
+{
+    /// <summary>Unit of the quantity: уп. for medicines; шт, or кг for weighed goods.</summary>
+    public string Unit { get; init; } = "уп.";
+
+    /// <summary>Sold by weight: fractional quantities in kilograms.</summary>
+    public bool Weighed { get; init; }
+
+    /// <summary>Shelf life in days (grocery); null: the pharmacy rules (5 to 25 months).</summary>
+    public int? ShelfDays { get; init; }
+}
 
 /// <summary>The planted patterns: which items and pharmacies show what (the tests look for each one).</summary>
 public sealed record RetailDemoPatterns(
@@ -34,9 +63,10 @@ public sealed record RetailDemoPatterns(
 }
 
 /// <summary>
-/// Deterministic demo data of a pharmacy chain in Tashkent (invented names): 5 pharmacies with a full history, one connected
-/// 30 days ago and one without a connection; about 1 500 items; sales with winter colds and quiet Sundays; and the planted
-/// patterns of <see cref="Patterns"/>. Every day of every pharmacy has its own random generator seeded by (seed, pharmacy,
+/// Deterministic demo data of a pharmacy chain or a grocery chain in Tashkent (invented names, <see cref="RetailDemoOptions.Kind"/>):
+/// 5 stores with a full history, one connected 30 days ago and one without a connection; about 1 500 items; sales with their
+/// season (winter colds in pharmacies, summer drinks and melons in shops) and their week (quiet Sundays in pharmacies, busy
+/// weekends in shops); short shelf lives and weighed goods in shops; and the planted patterns of <see cref="Patterns"/>. Every day of every pharmacy has its own random generator seeded by (seed, pharmacy,
 /// day), so a later refresh writes exactly the days a full run would. Produces <see cref="RetailPackage"/>s for RetailWriter
 /// only: the data takes the path of a real loader.
 /// </summary>
@@ -51,16 +81,23 @@ public sealed class RetailDemoGenerator
     public RetailDemoGenerator(RetailDemoOptions options, DateOnly lastDay)
     {
         _o = options;
+        _grocery = RetailDemoKinds.SourceCode(options.Kind) == RetailSources.DemoGrocery;
         LastDay = lastDay;
         FirstDay = lastDay.AddDays(-(options.Days - 1));
-        Items = BuildCatalog();
-        var stale = Items.Where((_, i) => i % 75 == 5).Select(i => i.SourceId).ToList();
+        Branches = BuildBranches();
+        Items = _grocery ? BuildGroceryCatalog() : BuildCatalog();
+        // Stale items keep their stock for months: in a shop only goods with a long shelf life (no milk or bread among them).
+        var stale = Items.Where(i => i.ShelfDays is null or >= 180).Where((_, i) => i % 75 == 5).Select(i => i.SourceId).ToList();
         var fast = Items.Where((_, i) => i % 150 == 7).Select(i => i.SourceId).ToList();
+        // The batch that will not sell in time: a slow medicine with 30 days left, or slow dairy with 5 days left.
+        var slow = _grocery
+            ? Items.Where((x, i) => i >= 45 && x.ShelfDays <= 14 && !x.Weighed && i % 97 > 60 && !fast.Contains(x.SourceId)).First().SourceId
+            : Items[45].SourceId;
         Patterns = new RetailDemoPatterns(stale, fast, ZeroStockItem: fast[0], ZeroStockBranch: "YUN", ReturnSpikeItem: Items[33].SourceId,
             Leader: "YUN", Outsider: "YAK", PriceSpreadItem: Items[12].SourceId, PartialCostBranch: "MIR", FailedBranch: "SER", NotConnectedBranch: "SHA",
             ShortHistoryBranch: "OLM")
         {
-            ExpiredItem = stale[0], ExpiringSlowItem = Items[45].SourceId, NoExpiryBranch = "MIR",
+            ExpiredItem = stale[0], ExpiringSlowItem = slow, NoExpiryBranch = "MIR",
         };
         _stale = stale.ToHashSet(StringComparer.Ordinal);
         _fast = fast.ToHashSet(StringComparer.Ordinal);
@@ -68,23 +105,35 @@ public sealed class RetailDemoGenerator
         var heaviest = Items.Max(i => i.Weight);
         _weights = Items.Select(i => _fast.Contains(i.SourceId) ? heaviest * 3 : i.Weight).ToArray();
         _cumulative = Cumulative(false);
-        _cumulativeWinter = Cumulative(true);
+        _cumulativeSeason = Cumulative(true);
         _branchIndex = Branches.Select((b, i) => (b.Code, i)).ToDictionary(x => x.Code, x => x.i, StringComparer.Ordinal);
         _loadedIndex = Branches.Where(b => b.Connected).Select((b, i) => (b.Code, i)).ToDictionary(x => x.Code, x => x.i, StringComparer.Ordinal);
     }
 
+    private readonly bool _grocery;
     private readonly double[] _cumulative;
-    private readonly double[] _cumulativeWinter;
+    private readonly double[] _cumulativeSeason;
     private readonly Dictionary<string, int> _branchIndex;
     private readonly Dictionary<string, int> _loadedIndex;
 
-    private double[] Cumulative(bool winter)
+    /// <summary>
+    /// Cumulative item weights in or out of the season: cold remedies sell twice as much in winter; drinks, ice cream and melons
+    /// three times as much in summer and a third as much the rest of the year.
+    /// </summary>
+    private double[] Cumulative(bool season)
     {
         var result = new double[Items.Count];
         var sum = 0.0;
-        for (var i = 0; i < Items.Count; i++) result[i] = sum += _weights[i] * (winter && Items[i].Cold ? 2.0 : 1.0);
+        var factor = _grocery ? (season ? 3.0 : 0.33) : (season ? 2.0 : 1.0);
+        for (var i = 0; i < Items.Count; i++) result[i] = sum += _weights[i] * (Items[i].Cold ? factor : 1.0);
         return result;
     }
+
+    /// <summary>The season: winter (December to February) in pharmacies, summer (June to August) in shops.</summary>
+    private bool InSeason(DateOnly day) => _grocery ? day.Month is 6 or 7 or 8 : day.Month is 12 or 1 or 2;
+
+    /// <summary>Margin of the demo: cost is 68% of the price in pharmacies, 78% in shops.</summary>
+    private decimal CostShare => _grocery ? 0.78m : 0.68m;
 
     public DateOnly FirstDay { get; }
     public DateOnly LastDay { get; }
@@ -95,16 +144,22 @@ public sealed class RetailDemoGenerator
     private readonly HashSet<string> _fast;
     private readonly double[] _weights;
 
-    public IReadOnlyList<RetailDemoBranch> Branches { get; } =
-    [
-        new("YUN", "Демо-аптека Юнусабад", 1.6),
-        new("CHI", "Демо-аптека Чиланзар", 1.0),
-        new("MIR", "Демо-аптека Мирабад", 1.0, PartialCost: true),
-        new("YAK", "Демо-аптека Яккасарай", 0.45),
-        new("SER", "Демо-аптека Сергели", 1.0, LastLoadFails: true),
-        new("OLM", "Демо-аптека Олмазор", 1.0, HistoryDays: 30),
-        new("SHA", "Демо-аптека Шайхантахур", 1.0, Connected: false),
-    ];
+    public IReadOnlyList<RetailDemoBranch> Branches { get; }
+
+    private List<RetailDemoBranch> BuildBranches()
+    {
+        var kind = _grocery ? "Демо-маркет" : "Демо-аптека";
+        return
+        [
+            new("YUN", $"{kind} Юнусабад", 1.6),
+            new("CHI", $"{kind} Чиланзар", 1.0),
+            new("MIR", $"{kind} Мирабад", 1.0, PartialCost: true),
+            new("YAK", $"{kind} Яккасарай", 0.45),
+            new("SER", $"{kind} Сергели", 1.0, LastLoadFails: true),
+            new("OLM", $"{kind} Олмазор", 1.0, HistoryDays: 30),
+            new("SHA", $"{kind} Шайхантахур", 1.0, Connected: false),
+        ];
+    }
 
     private IEnumerable<RetailDemoBranch> Loaded => Branches.Where(b => b.Connected);
 
@@ -171,6 +226,98 @@ public sealed class RetailDemoGenerator
 
     private static readonly string[] Makers = ["Узфарм", "Nobel", "Remedy", "Jurabek", "Merrymed", "Dentafill", "Pharm Luxe", "Biofarm", "Asia Pharm", "Vita"];
 
+    /// <summary>Grocery bases: name, category, variants, price (per kg for weighed goods), seasonal, weighed, shelf life in days.</summary>
+    private static readonly (string Name, string Category, string[] Variants, long Price, bool Seasonal, bool Weighed, int ShelfDays)[] GroceryBases =
+    [
+        ("Молоко", "Молочные продукты", ["2,5% 1л", "3,2% 1л", "3,2% 0,5л"], 12_000_00, false, false, 7),
+        ("Кефир", "Молочные продукты", ["1% 1л", "2,5% 0,5л"], 11_000_00, false, false, 7),
+        ("Йогурт", "Молочные продукты", ["клубника 120г", "персик 120г", "натуральный 250г"], 7_000_00, false, false, 14),
+        ("Творог", "Молочные продукты", ["5% 200г", "9% 400г"], 16_000_00, false, false, 7),
+        ("Сметана", "Молочные продукты", ["15% 200г", "20% 400г"], 13_000_00, false, false, 10),
+        ("Сыр", "Сыры", ["российский", "голландский"], 95_000_00, false, true, 60),
+        ("Сыр плавленый", "Сыры", ["90г"], 6_000_00, false, false, 90),
+        ("Масло сливочное", "Молочные продукты", ["72,5% 200г", "82,5% 180г"], 28_000_00, false, false, 45),
+        ("Яйца", "Яйца", ["С1 №10", "С0 №10"], 18_000_00, false, false, 25),
+        ("Хлеб", "Хлеб и выпечка", ["белый 500г", "ржаной 400г"], 4_000_00, false, false, 3),
+        ("Лепёшка", "Хлеб и выпечка", ["традиционная", "с кунжутом"], 4_000_00, false, false, 2),
+        ("Батон", "Хлеб и выпечка", ["нарезной 400г"], 5_000_00, false, false, 4),
+        ("Печенье", "Кондитерские изделия", ["овсяное 300г", "сахарное 250г"], 14_000_00, false, false, 180),
+        ("Шоколад", "Кондитерские изделия", ["молочный 90г", "горький 90г"], 15_000_00, false, false, 365),
+        ("Конфеты", "Кондитерские изделия", ["ассорти"], 70_000_00, false, true, 180),
+        ("Мороженое", "Замороженные продукты", ["пломбир 80г", "эскимо 70г"], 6_000_00, true, false, 180),
+        ("Пельмени", "Замороженные продукты", ["800г"], 35_000_00, false, false, 120),
+        ("Курица", "Мясо и птица", ["тушка", "филе"], 38_000_00, false, true, 5),
+        ("Говядина", "Мясо и птица", ["мякоть"], 120_000_00, false, true, 4),
+        ("Баранина", "Мясо и птица", ["на кости"], 130_000_00, false, true, 4),
+        ("Фарш", "Мясо и птица", ["говяжий"], 110_000_00, false, true, 3),
+        ("Колбаса", "Колбасы", ["варёная 500г", "копчёная 400г"], 45_000_00, false, false, 30),
+        ("Сосиски", "Колбасы", ["молочные 500г"], 32_000_00, false, false, 20),
+        ("Картофель", "Овощи и фрукты", ["молодой", "мытый"], 6_000_00, false, true, 60),
+        ("Лук", "Овощи и фрукты", ["репчатый"], 5_000_00, false, true, 60),
+        ("Морковь", "Овощи и фрукты", ["жёлтая", "красная"], 5_000_00, false, true, 30),
+        ("Помидоры", "Овощи и фрукты", ["розовые", "черри"], 18_000_00, false, true, 7),
+        ("Огурцы", "Овощи и фрукты", ["короткие"], 15_000_00, false, true, 7),
+        ("Яблоки", "Овощи и фрукты", ["красные", "зелёные"], 16_000_00, false, true, 45),
+        ("Бананы", "Овощи и фрукты", ["Эквадор"], 22_000_00, false, true, 7),
+        ("Арбуз", "Овощи и фрукты", ["местный"], 3_000_00, true, true, 14),
+        ("Дыня", "Овощи и фрукты", ["торпеда"], 6_000_00, true, true, 14),
+        ("Виноград", "Овощи и фрукты", ["кишмиш"], 25_000_00, true, true, 7),
+        ("Рис", "Бакалея", ["лазер 1кг", "девзира 1кг"], 22_000_00, false, false, 540),
+        ("Гречка", "Бакалея", ["900г"], 18_000_00, false, false, 540),
+        ("Макароны", "Бакалея", ["спагетти 400г", "рожки 450г"], 9_000_00, false, false, 720),
+        ("Мука", "Бакалея", ["высший сорт 2кг"], 16_000_00, false, false, 365),
+        ("Сахар", "Бакалея", ["1кг"], 14_000_00, false, false, 720),
+        ("Соль", "Бакалея", ["1кг"], 3_000_00, false, false, 1000),
+        ("Масло подсолнечное", "Бакалея", ["1л", "5л"], 24_000_00, false, false, 365),
+        ("Чай", "Чай и кофе", ["зелёный 100г", "чёрный 100г"], 18_000_00, false, false, 720),
+        ("Кофе", "Чай и кофе", ["растворимый 95г"], 65_000_00, false, false, 540),
+        ("Вода", "Напитки", ["негазированная 1,5л", "газированная 0,5л"], 4_000_00, true, false, 365),
+        ("Сок", "Напитки", ["яблочный 1л", "персиковый 1л"], 16_000_00, true, false, 270),
+        ("Газированный напиток", "Напитки", ["кола 1,5л", "лимонад 1л"], 12_000_00, true, false, 270),
+        ("Квас", "Напитки", ["1,5л"], 11_000_00, true, false, 60),
+        ("Консервы", "Консервы", ["тушёнка 325г", "горошек 400г"], 25_000_00, false, false, 900),
+        ("Шампунь", "Бытовая химия", ["400мл"], 35_000_00, false, false, 1000),
+        ("Мыло", "Бытовая химия", ["90г"], 6_000_00, false, false, 1000),
+        ("Стиральный порошок", "Бытовая химия", ["3кг"], 75_000_00, false, false, 1000),
+        ("Средство для посуды", "Бытовая химия", ["500мл"], 15_000_00, false, false, 1000),
+        ("Туалетная бумага", "Бытовая химия", ["№4"], 14_000_00, false, false, 1000),
+    ];
+
+    private static readonly string[] Brands = ["Bahor", "Lazzat", "Toza", "Shirin", "Asl", "Oltin", "Dala", "Yashil", "Sof", "Nur"];
+
+    /// <summary>
+    /// 1 500 grocery items: the bases with their variants, then again under invented brands with other prices. Weighed goods
+    /// (meat, vegetables, fruit, cheese) cost per kg and sell in kg. Every third name in Latin, as in the pharmacy catalog.
+    /// </summary>
+    private List<RetailDemoItem> BuildGroceryCatalog()
+    {
+        var items = new List<RetailDemoItem>();
+        var random = new Random(_o.Seed);
+        var round = 0;
+        while (items.Count < 1500)
+        {
+            foreach (var b in GroceryBases)
+            {
+                foreach (var variant in b.Variants)
+                {
+                    if (items.Count >= 1500) break;
+                    var brand = round == 0 ? "" : $" ({Brands[(round - 1) % Brands.Length]})";
+                    var ru = b.Weighed ? $"{b.Name} {variant}, кг{brand}" : $"{b.Name} {variant}{brand}";
+                    var name = items.Count % 3 == 2 ? Capitalize(LatinTransliterator.ToLatinLower(ru)) : ru;
+                    var index = items.Count;
+                    var price = (long)Math.Round(b.Price * (1 + 0.08 * (round % 6)) * (0.9 + random.NextDouble() * 0.3) / 100) * 100;
+                    items.Add(new RetailDemoItem($"G{index:D5}", name, b.Category, price, Ean13($"479{_o.Seed % 100:D2}{index:D7}"),
+                        Math.Pow(1.0 / (1 + (index % 97)), 0.6) * (0.5 + random.NextDouble()), b.Seasonal)
+                    {
+                        Unit = b.Weighed ? "кг" : "шт", Weighed = b.Weighed, ShelfDays = b.ShelfDays,
+                    });
+                }
+            }
+            round++;
+        }
+        return items;
+    }
+
     private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     /// <summary>EAN-13 with its check digit from 12 digits.</summary>
@@ -195,7 +342,7 @@ public sealed class RetailDemoGenerator
         {
             ConnectionId = connectionId,
             Branches = Loaded.Select(b => new RetailBranchInput(b.Code, b.Name) { Timezone = "Asia/Tashkent" }).ToList(),
-            Items = Items.Select(i => new RetailItemInput(i.SourceId, i.Name) { Barcodes = [i.Barcode], Category = i.Category, Unit = "уп." }).ToList(),
+            Items = Items.Select(i => new RetailItemInput(i.SourceId, i.Name) { Barcodes = [i.Barcode], Category = i.Category, Unit = i.Unit }).ToList(),
             Prices = Prices(),
         };
         // A week before the end every pharmacy sends a stock snapshot (the failing pharmacy's stock stays at this one).
@@ -257,9 +404,13 @@ public sealed class RetailDemoGenerator
     {
         var bi = _branchIndex[b.Code];
         var random = new Random(unchecked(_o.Seed * 1_000_003 + _branchIndex[b.Code] * 10_007 + day.DayNumber));
-        var winter = day.Month is 12 or 1 or 2;
-        var weekday = day.DayOfWeek == DayOfWeek.Sunday ? 0.65 : day.DayOfWeek == DayOfWeek.Saturday ? 0.85 : 1.0;
-        var target = (int)Math.Round(_o.LinesPerDay * b.Factor * weekday * (winter ? 1.25 : 1.0) * (0.9 + random.NextDouble() * 0.2));
+        var season = InSeason(day);
+        // Pharmacies are quiet at the weekend; shops are busier then.
+        var weekday = _grocery
+            ? day.DayOfWeek switch { DayOfWeek.Saturday => 1.15, DayOfWeek.Sunday => 1.1, DayOfWeek.Friday => 1.05, _ => 1.0 }
+            : day.DayOfWeek == DayOfWeek.Sunday ? 0.65 : day.DayOfWeek == DayOfWeek.Saturday ? 0.85 : 1.0;
+        var boost = season ? (_grocery ? 1.1 : 1.25) : 1.0;
+        var target = (int)Math.Round(_o.LinesPerDay * b.Factor * weekday * boost * (0.9 + random.NextDouble() * 0.2));
         var recent = day > LastDay.AddDays(-StaleDays);
         var spike = day > LastDay.AddDays(-30);
         var count = 0;
@@ -268,16 +419,18 @@ public sealed class RetailDemoGenerator
         {
             receipt++;
             var id = $"{b.Code}-{day:yyyyMMdd}-{receipt:D4}";
-            var size = 1 + random.Next(4);
+            var size = 1 + random.Next(_grocery ? 6 : 4);
             var picked = new List<(RetailDemoItem Item, decimal Qty)>();
             for (var k = 0; k < size; k++)
             {
-                var index = Pick(random, winter);
+                var index = Pick(random, season);
                 if (!Keeps(bi, index)) continue; // not in this pharmacy's range
                 var item = Items[index];
                 if (recent && _stale.Contains(item.SourceId)) continue; // stale items: no sale in the last 120 days
                 if (picked.Any(p => p.Item.SourceId == item.SourceId)) continue;
-                picked.Add((item, 1 + (random.NextDouble() < 0.15 ? random.Next(1, 3) : 0)));
+                // Weighed goods: 0.3 to 2.5 kg to the gram; the rest: one piece, sometimes two or three.
+                picked.Add((item, item.Weighed ? Math.Round((decimal)(0.3 + random.NextDouble() * 2.2), 3)
+                    : 1 + (random.NextDouble() < 0.15 ? random.Next(1, 3) : 0)));
             }
             if (picked.Count == 0) continue;
             var soldAt = At(day, 8 + random.Next(14), random.Next(60));
@@ -286,13 +439,13 @@ public sealed class RetailDemoGenerator
             lines.AddRange(docLines);
             count += docLines.Count;
 
-            // Returns: about 1% of receipts return their first line; the return spike item is returned a third of the time.
+            // Returns: about 1% of receipts return their first line (0.5% in shops); the return spike item is returned a third of the time.
             var first = picked[0].Item;
             var spikeReturn = spike && first.SourceId == Patterns.ReturnSpikeItem && random.NextDouble() < 0.35;
-            if (spikeReturn || random.NextDouble() < 0.01)
+            if (spikeReturn || random.NextDouble() < (_grocery ? 0.005 : 0.01))
             {
                 var rid = id + "-R";
-                var rl = Line(b, rid, 0, first, 1m, random);
+                var rl = Line(b, rid, 0, first, picked[0].Qty < 1 ? picked[0].Qty : 1m, random);
                 docs.Add(new RetailDocumentInput(rid, b.Code, day, soldAt.AddMinutes(30), RetailDocKind.Return, rl.AmountMinor, "UZS"));
                 lines.Add(rl);
                 count++;
@@ -315,25 +468,26 @@ public sealed class RetailDemoGenerator
     private RetailLineInput Line(RetailDemoBranch b, string doc, int n, RetailDemoItem item, decimal qty, Random random)
     {
         var price = PriceIn(b, item);
-        var amount = (long)(price * qty);
-        // The pharmacy with partial cost sends no cost for about half of its lines.
-        long? cost = b.PartialCost && random.NextDouble() < 0.5 ? null : (long)Math.Round(amount * 0.68);
+        // Whole sums (weighed goods: price per kg times kg, rounded to a sum).
+        var amount = (long)(Math.Round(price * qty / 100m) * 100);
+        // The store with partial cost sends no cost for about half of its lines.
+        long? cost = b.PartialCost && random.NextDouble() < 0.5 ? null : (long)Math.Round(amount * CostShare);
         return new RetailLineInput($"{doc}-{n + 1}", doc, item.SourceId, qty, price, amount, "UZS") { CostMinor = cost };
     }
 
     private long PriceIn(RetailDemoBranch b, RetailDemoItem item)
     {
-        var index = int.Parse(item.SourceId[1..], CultureInfo.InvariantCulture);
+        var index = int.Parse(item.SourceId.AsSpan(1), CultureInfo.InvariantCulture);
         var bi = _loadedIndex[b.Code];
         var factor = item.SourceId == Patterns.PriceSpreadItem ? b.Code switch { "YUN" => 0.8, "YAK" => 1.4, _ => 1.0 }
             : index % 5 == 0 ? 1 + ((bi * 7 + index) % 7 - 3) * 0.04 : 1.0;
         return (long)Math.Round(item.PriceMinor * factor / 100) * 100;
     }
 
-    private int Pick(Random random, bool winter)
+    private int Pick(Random random, bool season)
     {
-        // Weighted choice of an item index; cold remedies sell twice as much in winter.
-        var cumulative = winter ? _cumulativeWinter : _cumulative;
+        // Weighted choice of an item index; seasonal items sell more in their season (Cumulative).
+        var cumulative = season ? _cumulativeSeason : _cumulative;
         var index = Array.BinarySearch(cumulative, random.NextDouble() * cumulative[^1]);
         return Math.Min(index < 0 ? ~index : index, Items.Count - 1);
     }
@@ -369,6 +523,7 @@ public sealed class RetailDemoGenerator
             decimal qty = _fast.Contains(item.SourceId) ? Math.Max(1, (int)Math.Round(_o.LinesPerDay * b.Factor * _weights[index] / total * 1.2 * 3))
                 : _stale.Contains(item.SourceId) ? 10 + random.Next(20)
                 : kept ? 3 + random.Next(60) : 0;
+            if (item.Weighed && qty > 0 && !_fast.Contains(item.SourceId)) qty += random.Next(10) / 10m; // kg to 100 g
             if (qty > 0) rows.AddRange(Batches(b, bi, index, qty));
         }
         return new RetailStockSnapshot(b.Code, At(day, 21), rows);
@@ -385,8 +540,13 @@ public sealed class RetailDemoGenerator
     {
         var item = Items[index];
         RetailStockRow Row(decimal q, string? series, DateOnly? expiry) =>
-            new(item.SourceId, q, b.PartialCost ? null : (long)Math.Round(PriceIn(b, item) * q * 0.68m), b.PartialCost ? null : "UZS") { Series = series, ExpiryDate = expiry };
+            new(item.SourceId, q, b.PartialCost ? null : (long)Math.Round(PriceIn(b, item) * q * CostShare), b.PartialCost ? null : "UZS") { Series = series, ExpiryDate = expiry };
         if (b.Code == Patterns.NoExpiryBranch) { yield return Row(qty, null, null); yield break; }
+        if (_grocery)
+        {
+            foreach (var row in GroceryBatches(bi, index, qty, Row)) yield return row;
+            yield break;
+        }
 
         var random = new Random(unchecked(_o.Seed * 131 + bi * 7_919 + index * 31));
         var lot = $"L{(index * 37 + bi * 11) % 9000 + 1000}";
@@ -410,6 +570,42 @@ public sealed class RetailDemoGenerator
             yield return Row(qty - early, lot + "-2", first.AddDays(90 + random.Next(270)));
         }
         else yield return Row(qty, lot + "-1", first);
+    }
+
+    /// <summary>
+    /// Grocery batches by shelf life, fixed per store and item like the pharmacy ones. Perishables (up to 30 days): the earliest
+    /// batch expires within the shelf life, about 8% already 1 to 3 days ago (to write off); longer shelf lives: the earliest
+    /// batch within a third of the shelf life to its end, about 3% within 10 to 50 days. About 40% of the items in two batches.
+    /// Planted: the expired item (20 days ago), the slow dairy batch (40 pieces in 5 days and a later one), the fast items (one
+    /// batch at the end of the shelf life, at least 2 days).
+    /// </summary>
+    private IEnumerable<RetailStockRow> GroceryBatches(int bi, int index, decimal qty, Func<decimal, string?, DateOnly?, RetailStockRow> row)
+    {
+        var item = Items[index];
+        var shelf = item.ShelfDays ?? 365;
+        var random = new Random(unchecked(_o.Seed * 131 + bi * 7_919 + index * 31));
+        var lot = $"P{(index * 37 + bi * 11) % 9000 + 1000}";
+        if (item.SourceId == Patterns.ExpiredItem) { yield return row(qty, lot + "-1", LastDay.AddDays(-20)); yield break; }
+        if (item.SourceId == Patterns.ExpiringSlowItem)
+        {
+            yield return row(40m, lot + "-1", LastDay.AddDays(5));
+            yield return row(qty, lot + "-2", LastDay.AddDays(12));
+            yield break;
+        }
+        if (_fast.Contains(item.SourceId)) { yield return row(qty, lot + "-1", LastDay.AddDays(Math.Max(2, Math.Min(365, shelf)))); yield break; }
+
+        DateOnly first;
+        if (shelf <= 30)
+            first = random.NextDouble() < 0.08 ? LastDay.AddDays(-(1 + random.Next(3))) : LastDay.AddDays(1 + random.Next(shelf));
+        else
+            first = LastDay.AddDays(random.NextDouble() < 0.03 ? 10 + random.Next(40) : shelf / 3 + random.Next(Math.Max(1, shelf - shelf / 3)));
+        if (random.NextDouble() < 0.4 && qty >= 2)
+        {
+            var early = Math.Max(item.Weighed ? 0.5m : 1m, Math.Round(qty / 3, item.Weighed ? 1 : 0));
+            yield return row(early, lot + "-1", first);
+            yield return row(qty - early, lot + "-2", first.AddDays(Math.Max(1, shelf / 2)));
+        }
+        else yield return row(qty, lot + "-1", first);
     }
 
     private static DateTimeOffset At(DateOnly day, int hour, int minute = 0) => new(day.ToDateTime(new TimeOnly(hour, minute)), Tashkent);

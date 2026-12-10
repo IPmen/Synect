@@ -51,6 +51,7 @@
           "amount": "250.00",
           "currency": "UZS"
         },
+        "net_per_day": null,
         "lines": 2
       },
       {
@@ -86,6 +87,7 @@
         "receipts": 0,
         "return_receipts": 1,
         "average_receipt": null,
+        "net_per_day": null,
         "lines": 1
       },
       {
@@ -125,6 +127,7 @@
           "amount": "3.00",
           "currency": "USD"
         },
+        "net_per_day": null,
         "lines": 1
       },
       {
@@ -156,6 +159,7 @@
           "amount": "90.00",
           "currency": "UZS"
         },
+        "net_per_day": null,
         "lines": 2
       },
       {
@@ -195,6 +199,7 @@
           "amount": "530.00",
           "currency": "UZS"
         },
+        "net_per_day": null,
         "lines": 2
       }
     ],
@@ -229,6 +234,11 @@
           }
         },
         "receipts": 1,
+        "average_receipt": {
+          "amount_minor": 300,
+          "amount": "3.00",
+          "currency": "USD"
+        },
         "days_with_sales": 1
       },
       {
@@ -253,6 +263,11 @@
           "margin": null
         },
         "receipts": 3,
+        "average_receipt": {
+          "amount_minor": 29000,
+          "amount": "290.00",
+          "currency": "UZS"
+        },
         "days_with_sales": 1
       }
     ],
@@ -355,12 +370,12 @@
     "chart": "line",
     "show_rows": null,
     "more_on_request": false,
-    "how": "Draw a line chart with your chart or visualization tool if you have one; otherwise a table of 2-4 columns. The net revenue of the period per currency first, sales and returns apart; margin only when shown. Read retail_freshness first: name the pharmacies without data and say \"по N из M аптек\" when a total leaves some out. Start with the answer itself, never with a line about looking up or loading data. Answer exactly what was asked. No internal codes or field names: say what they mean. Show currencies separately without saying they are not added. Freshness in one short line; repeat a note only when it changes the meaning."
+    "how": "Draw a line chart with your chart or visualization tool if you have one; otherwise a table of 2-4 columns. The net revenue of the period per currency first, sales and returns apart; margin only when shown. Read retail_freshness first: name the stores without data and say \"по N из M аптек\" (магазинов: the word the organization uses) when a total leaves some out. Start with the answer itself, never with a line about looking up or loading data. Answer exactly what was asked. No internal codes or field names: say what they mean. Show currencies separately without saying they are not added. Freshness in one short line; repeat a note only when it changes the meaning."
   },
   "notes": [
-    "Totals include 2 of 4 pharmacies; not included (no data): Аптека Сергели (A3), Аптека Мирабад (A4). Do not present them as the whole chain.",
-    "The pharmacy Аптека Сергели (A3) has no connected source: there is no data for it.",
-    "The sales data of the pharmacy Аптека Мирабад (A4) has never been loaded: there is no data for it.",
+    "Totals include 2 of 4 stores; not included (no data): Аптека Сергели (A3), Аптека Мирабад (A4). Do not present them as the whole chain.",
+    "The store Аптека Сергели (A3) has no connected source: there is no data for it.",
+    "The sales data of the store Аптека Мирабад (A4) has never been loaded: there is no data for it.",
     "Cost is known for 6 of 8 sale lines: cost and margin are shown only where it is known for every line.",
     "The compared period has fewer days with sales than this one (it may not be fully loaded): the change is not like for like.",
     "A currency with no sales in the compared period has no change in percent.",

@@ -263,6 +263,39 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
         Assert.DoesNotContain(full.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Cost is known for", StringComparison.Ordinal));
     }
 
+    private static long Minor(JsonElement e, params string[] path)
+    {
+        foreach (var p in path) e = e.GetProperty(p);
+        return e.GetProperty("amount_minor").GetInt64();
+    }
+
+    [Fact]
+    public async Task Sales_by_hour_and_weekday_add_up_to_the_period_show_the_quiet_sunday_and_the_average_receipt_ranks_stores()
+    {
+        Require();
+        var hours = await f.CallAsync("retail_sales_summary", new { from = "2026-10-08", to = "2026-11-06", group_by = "hour", limit = 200 });
+        var byDay = await f.CallAsync("retail_sales_summary", new { from = "2026-10-08", to = "2026-11-06", group_by = "day", limit = 200 });
+        // Receipts from 08:00 to 21:59, returns up to half an hour later.
+        Assert.All(Rows(hours), r => Assert.InRange(int.Parse(r.GetProperty("bucket").GetString()!, System.Globalization.CultureInfo.InvariantCulture), 8, 22));
+        // The hour after closing has returns only (negative net); the opening hours sell.
+        Assert.All(Rows(hours).Where(r => r.GetProperty("bucket").GetString() != "22"), r => Assert.True(Minor(r, "net_per_day") > 0, r.GetRawText()));
+        var total = hours.GetProperty("data").GetProperty("totals")[0];
+        Assert.Equal(Minor(byDay.GetProperty("data").GetProperty("totals")[0], "money", "net"), Minor(total, "money", "net"));
+        Assert.Equal(byDay.GetProperty("data").GetProperty("totals")[0].GetProperty("receipts").GetInt64(), total.GetProperty("receipts").GetInt64());
+        Assert.True(Minor(total, "average_receipt") > 0);
+        Assert.Contains(hours.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Hours are each store's local time", StringComparison.Ordinal));
+
+        var week = await f.CallAsync("retail_sales_summary", new { from = "2026-10-08", to = "2026-11-06", group_by = "weekday" });
+        var perDay = Rows(week).ToDictionary(r => r.GetProperty("bucket").GetString()!, r => Minor(r, "net_per_day"));
+        Assert.Equal(["1_monday", "2_tuesday", "3_wednesday", "4_thursday", "5_friday", "6_saturday", "7_sunday"], perDay.Keys.Order(StringComparer.Ordinal));
+        Assert.True(perDay["7_sunday"] < perDay["1_monday"] * 0.8m, string.Join(", ", perDay));
+
+        var compare = await f.CallAsync("retail_compare_branches", new { from = "2026-10-08", to = "2026-11-06", metric = "average_receipt" });
+        var averages = Rows(compare).Select(r => Minor(r, "average_receipt")).ToList();
+        Assert.Equal(averages.OrderByDescending(x => x), averages);
+        Assert.All(Rows(compare), r => Assert.Equal(JsonValueKind.Null, r.GetProperty("share").ValueKind));
+    }
+
     [Fact]
     public async Task Aggregates_equal_the_group_by_of_the_receipt_lines()
     {

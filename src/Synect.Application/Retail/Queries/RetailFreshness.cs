@@ -6,7 +6,7 @@ using Synect.Domain.Sync;
 
 namespace Synect.Application.Retail.Queries;
 
-/// <summary>State of one (pharmacy, data group) in retail_freshness.</summary>
+/// <summary>State of one (store, data group) in retail_freshness.</summary>
 public static class RetailFreshnessStates
 {
     public const string Fresh = "fresh";
@@ -18,17 +18,17 @@ public static class RetailFreshnessStates
     public const string NoDataInPeriod = "no_data_in_period";
 }
 
-/// <summary>One row of retail_freshness: a pharmacy and a data group (items, stock, sales).</summary>
+/// <summary>One row of retail_freshness: a store and a data group (items, stock, sales).</summary>
 public sealed record RetailFreshnessEntry(
     string Branch, string BranchName, string Group, string State,
     DateOnly? LoadedThrough, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastAttemptAt, string? LastErrorCode)
 {
-    /// <summary>The answer has this pharmacy's data for the group (possibly old); false: none (or not for the whole period).</summary>
+    /// <summary>The answer has this store's data for the group (possibly old); false: none (or not for the whole period).</summary>
     public bool Covered => State is RetailFreshnessStates.Fresh or RetailFreshnessStates.Stale or RetailFreshnessStates.NoDataInPeriod;
 
     /// <summary>
-    /// The answer has some data of this pharmacy for the group: everything except not connected, never loaded and a failed
-    /// load with nothing loaded before it. The queries read whatever rows there are, so such a pharmacy IS in the totals.
+    /// The answer has some data of this store for the group: everything except not connected, never loaded and a failed
+    /// load with nothing loaded before it. The queries read whatever rows there are, so such a store IS in the totals.
     /// </summary>
     public bool HasData => State switch
     {
@@ -41,21 +41,21 @@ public sealed record RetailFreshnessEntry(
     public bool Partial => HasData && State is RetailFreshnessStates.PeriodNotCovered or RetailFreshnessStates.LoadFailed;
 }
 
-/// <summary>retail_freshness of an answer, its notes, and which pharmacies a chain total leaves out.</summary>
-/// <param name="MissingBranches">Pharmacies with no data for some group asked: not in the totals.</param>
-/// <param name="PartialBranches">Pharmacies in the totals only partly (with what is missing).</param>
+/// <summary>retail_freshness of an answer, its notes, and which stores a chain total leaves out.</summary>
+/// <param name="MissingBranches">Stores with no data for some group asked: not in the totals.</param>
+/// <param name="PartialBranches">Stores in the totals only partly (with what is missing).</param>
 public sealed record RetailFreshnessReport(IReadOnlyList<RetailFreshnessEntry> Entries, IReadOnlyList<string> Notes, int BranchesTotal, IReadOnlyList<string> MissingBranches,
     IReadOnlyList<string> PartialBranches)
 {
     public int BranchesCovered => BranchesTotal - MissingBranches.Count;
 }
 
-/// <summary>Inputs of <see cref="RetailFreshness.Evaluate"/> for one pharmacy: its connection, the connection's load state and last failed run.</summary>
+/// <summary>Inputs of <see cref="RetailFreshness.Evaluate"/> for one store: its connection, the connection's load state and last failed run.</summary>
 public sealed record RetailFreshnessInput(
     RetailBranch Branch, Connection? Connection, IReadOnlyDictionary<string, RetailLoadState> States, DateTimeOffset? LastFailedRunAt);
 
 /// <summary>
-/// Freshness of retail data per pharmacy and data group (docs/retail-module-design-2026-11-28.md, section 7), for every
+/// Freshness of retail data per store and data group (docs/retail-module-design-2026-11-28.md, section 7), for every
 /// tool of the module. <see cref="Evaluate"/> is pure (tested per state); <see cref="LoadAsync"/> reads its inputs. State,
 /// first that applies: not_connected (no active connection), load_failed (the last attempt failed and nothing succeeded
 /// after it), never_loaded, period_not_covered (sales: the period ends after loaded_through), stale (last success older than
@@ -92,14 +92,14 @@ public static class RetailFreshness
         }
         var total = inputs.Count;
         if (total > 1 && (missing.Count > 0 || partial.Count > 0))
-            notes.Insert(0, $"Totals include {total - missing.Count} of {total} pharmacies" +
+            notes.Insert(0, $"Totals include {total - missing.Count} of {total} stores" +
                             (missing.Count > 0 ? $"; not included (no data): {string.Join(", ", missing)}" : "") +
                             (partial.Count > 0 ? $"; included only partly: {string.Join(", ", partial.Select(p => "(" + p + ")"))}" : "") +
                             ". Do not present them as the whole chain" + (partial.Count > 0 ? " and say what is missing for the partly included ones." : "."));
         return new RetailFreshnessReport(entries, notes.Distinct(StringComparer.Ordinal).ToList(), total, missing, partial);
     }
 
-    /// <summary>What a partly included pharmacy lacks for one data group.</summary>
+    /// <summary>What a partly included store lacks for one data group.</summary>
     private static string Gap(RetailFreshnessEntry e, string group) => e.State == RetailFreshnessStates.LoadFailed
         ? $"the last {group} load failed, {group} " + (e.LoadedThrough is { } t ? $"through {t:yyyy-MM-dd}" : $"as of {e.LastSuccessAt:yyyy-MM-dd}")
         : $"{group} through {e.LoadedThrough:yyyy-MM-dd} only";
@@ -123,25 +123,25 @@ public static class RetailFreshness
 
     private static string? Note(RetailFreshnessEntry e, string label, string group, DatePeriod? period, TimeSpan staleAfter) => e.State switch
     {
-        RetailFreshnessStates.NotConnected => $"The pharmacy {label} has no connected source: there is no data for it.",
-        RetailFreshnessStates.NeverLoaded => $"The {group} data of the pharmacy {label} has never been loaded: there is no data for it.",
-        RetailFreshnessStates.LoadFailed => $"The last {group} load of the pharmacy {label} failed" +
+        RetailFreshnessStates.NotConnected => $"The store {label} has no connected source: there is no data for it.",
+        RetailFreshnessStates.NeverLoaded => $"The {group} data of the store {label} has never been loaded: there is no data for it.",
+        RetailFreshnessStates.LoadFailed => $"The last {group} load of the store {label} failed" +
             (e.LastAttemptAt is { } at ? $" at {at:yyyy-MM-dd HH:mm} UTC" : "") +
             (e.LastSuccessAt is { } ok ? $"; the data is from the load of {ok:yyyy-MM-dd HH:mm} UTC" + (e.LoadedThrough is { } t ? $" (through {t:yyyy-MM-dd})" : "") : "; there is no data for it") + ".",
-        RetailFreshnessStates.Stale => $"The {group} data of the pharmacy {label} was last loaded at {e.LastSuccessAt:yyyy-MM-dd HH:mm} UTC, more than {staleAfter.TotalHours:0} hours ago.",
-        RetailFreshnessStates.PeriodNotCovered => $"Sales of the pharmacy {label} are loaded " +
+        RetailFreshnessStates.Stale => $"The {group} data of the store {label} was last loaded at {e.LastSuccessAt:yyyy-MM-dd HH:mm} UTC, more than {staleAfter.TotalHours:0} hours ago.",
+        RetailFreshnessStates.PeriodNotCovered => $"Sales of the store {label} are loaded " +
             (e.LoadedThrough is { } through ? $"through {through:yyyy-MM-dd}" : "for no day yet") +
             $"; the period up to {period?.To:yyyy-MM-dd} is not covered yet (loads run once a day). This is missing data, not zero sales.",
-        RetailFreshnessStates.NoDataInPeriod => $"The pharmacy {label} had no sales in the period: the period is loaded, so this is a fact, not missing data.",
+        RetailFreshnessStates.NoDataInPeriod => $"The store {label} had no sales in the period: the period is loaded, so this is a fact, not missing data.",
         _ => null,
     };
 
-    /// <summary>Reads the inputs of the given pharmacies (call inside the tenant transaction of the query).</summary>
+    /// <summary>Reads the inputs of the given stores (call inside the tenant transaction of the query).</summary>
     public static async Task<IReadOnlyList<RetailFreshnessInput>> LoadAsync(ISynectDbContext db, IReadOnlyList<RetailBranch> branches, CancellationToken ct)
     {
         var connectionIds = branches.Where(b => b.ConnectionId is not null).Select(b => b.ConnectionId!.Value).Distinct().ToList();
         var connections = await db.Connections.AsNoTracking().Where(c => connectionIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
-        // The state of each pharmacy: retail_load_state is kept per (connection, pharmacy, group).
+        // The state of each store: retail_load_state is kept per (connection, store, group).
         var states = (await db.RetailLoadState.AsNoTracking().Where(s => connectionIds.Contains(s.ConnectionId)).ToListAsync(ct))
             .GroupBy(s => (s.ConnectionId, s.BranchId)).ToDictionary(g => g.Key, g => (IReadOnlyDictionary<string, RetailLoadState>)g.ToDictionary(s => s.DataGroup, StringComparer.Ordinal));
         var failed = (await db.SyncRuns.AsNoTracking().Where(r => connectionIds.Contains(r.ConnectionId) && r.Result == SyncRunResult.Failed)

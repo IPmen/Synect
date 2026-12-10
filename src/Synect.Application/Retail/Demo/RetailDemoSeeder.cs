@@ -13,15 +13,15 @@ public sealed record RetailDemoReport(Guid ConnectionId, DateOnly From, DateOnly
     IReadOnlyList<RetailRejectedRow> Rejected, TimeSpan Elapsed);
 
 /// <summary>
-/// Loads the demo pharmacy chain of <see cref="RetailDemoGenerator"/> into an organization: enables the retail module,
-/// creates the demo_pharmacy connection and the pharmacy without a connection, and writes every package through
-/// <see cref="RetailWriter"/> (one transaction per package, idempotent). Demo marks without a migration: the organization
-/// name starts with "Demo" and the connection source code is demo_pharmacy (docs/retail/demo-data.md).
+/// Loads a demo chain of <see cref="RetailDemoGenerator"/> (pharmacies or shops, <see cref="RetailDemoOptions.Kind"/>) into an
+/// organization: enables the retail module, creates the demo_pharmacy or demo_grocery connection and the store without a
+/// connection, and writes every package through <see cref="RetailWriter"/> (one transaction per package, idempotent). Demo
+/// marks without a migration: the organization name starts with "Demo" and the connection source code is demo_*
+/// (docs/retail/demo-data.md).
 /// </summary>
 public sealed class RetailDemoSeeder(TenantScopeRunner tenants, TimeProvider time)
 {
     public const string NamePrefix = "Demo";
-    public const string ConnectionName = "Демо-аптеки (касса)";
 
     /// <summary>Source codes of real accounting sources: a database with any of them is not a demo database.</summary>
     public static readonly IReadOnlyList<string> RealSourceCodes =
@@ -70,16 +70,17 @@ public sealed class RetailDemoSeeder(TenantScopeRunner tenants, TimeProvider tim
             throw new RetailWriteRefusedException("This database has connections of real sources (" +
                 string.Join(", ", real.Select(r => $"{r.Tenant}: {r.SourceCode}").Distinct().Take(5)) + "); confirm to load demo data into it.");
         var generator = new RetailDemoGenerator(options, Yesterday());
+        var sourceCode = RetailDemoKinds.SourceCode(options.Kind);
         var (connectionId, loadedThrough) = await tenants.InTenantAsync(tenantId, async (sp, token) =>
         {
             var db = sp.GetRequiredService<ISynectDbContext>();
             var name = await db.InTransactionAsync(t => db.Tenants.Where(x => x.Id == tenantId).Select(x => x.Name).SingleAsync(t), token);
             if (!IsDemoName(name))
                 throw new RetailWriteRefusedException($"The organization '{name}' is not a demo organization: its name must start with \"{NamePrefix}\".");
-            var existing = await db.InTransactionAsync(t => db.Connections.Where(c => c.AdapterKind == AdapterKind.Retail && c.SourceCode == RetailSources.DemoPharmacy)
+            var existing = await db.InTransactionAsync(t => db.Connections.Where(c => c.AdapterKind == AdapterKind.Retail && c.SourceCode == sourceCode)
                 .Select(c => (Guid?)c.Id).FirstOrDefaultAsync(t), token);
             var service = sp.GetRequiredService<RetailConnectionService>();
-            var id = existing ?? (await service.CreateConnectionAsync(RetailSources.DemoPharmacy, ConnectionName, true, "seed-retail-demo", token)).ConnectionId;
+            var id = existing ?? (await service.CreateConnectionAsync(sourceCode, RetailDemoKinds.ConnectionName(options.Kind), true, "seed-retail-demo", token)).ConnectionId;
             foreach (var b in generator.Branches.Where(b => !b.Connected))
                 if (!await db.InTransactionAsync(t => db.RetailBranches.AnyAsync(x => x.Code == b.Code, t), token))
                     await service.CreateBranchAsync(b.Code, b.Name, null, null, token);

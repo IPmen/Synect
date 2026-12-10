@@ -7,7 +7,7 @@ using Synect.Domain.Retail;
 
 namespace Synect.Application.Retail.Queries;
 
-/// <summary>A wrong argument of a retail query (unknown or ambiguous pharmacy, empty query); the message lists what is possible.</summary>
+/// <summary>A wrong argument of a retail query (unknown or ambiguous store, empty query); the message lists what is possible.</summary>
 public sealed class RetailArgumentException(string message) : ArgumentException(message);
 
 public sealed record RetailItemMatch(
@@ -20,13 +20,13 @@ public sealed record RetailPriceSpread(string Currency, long MinMinor, long MaxM
 
 public sealed record RetailItemPrices(RetailItemMatch Item, IReadOnlyList<RetailBranchPrice> Prices, IReadOnlyList<RetailPriceSpread> Spread);
 
-/// <summary>A retail answer: rows of one page, the next cursor, and retail_freshness of the pharmacies it covers.</summary>
+/// <summary>A retail answer: rows of one page, the next cursor, and retail_freshness of the stores it covers.</summary>
 public sealed record RetailResult<T>(IReadOnlyList<T> Rows, string? NextCursor, RetailFreshnessReport Freshness, IReadOnlyList<RetailBranch> Branches);
 
 /// <summary>
 /// Read queries of the retail module for its MCP tools (search and prices; sales and stock come later). Tenant from the
 /// context, one tenant transaction per call with statement_timeout = Analytics:QueryTimeout (within the 5 s call limit).
-/// Items of a pharmacy are its own (branch_id) and the common items of its connection (branch_id null: a chain's central
+/// Items of a store are its own (branch_id) and the common items of its connection (branch_id null: a chain's central
 /// database).
 /// </summary>
 public sealed class RetailQueries(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> analytics, TimeProvider time)
@@ -37,7 +37,7 @@ public sealed class RetailQueries(ISynectDbContext db, ITenantContext tenant, IO
     private Guid TenantId => tenant.TenantId ?? throw new InvalidOperationException("Retail queries require a tenant context.");
 
     /// <summary>
-    /// The pharmacies of the organization a parameter names: all active ones for null/"all", else the one whose code or name
+    /// The stores of the organization a parameter names: all active ones for null/"all", else the one whose code or name
     /// matches exactly (case-insensitive), else the only one whose name contains the text; ambiguous or unknown → an error
     /// with the candidates.
     /// </summary>
@@ -54,8 +54,8 @@ public sealed class RetailQueries(ISynectDbContext db, ITenantContext tenant, IO
         if (partial.Count == 1) return partial;
         var candidates = (partial.Count > 1 ? partial : all).OrderBy(b => b.Code, StringComparer.Ordinal).Take(20).Select(b => $"{b.Code} ({b.Name})");
         throw new RetailArgumentException(partial.Count > 1
-            ? $"Pharmacy '{text}' is ambiguous; name one of: {string.Join(", ", candidates)}."
-            : all.Count == 0 ? "The organization has no pharmacies yet." : $"No pharmacy matches '{text}'; pharmacies: {string.Join(", ", candidates)}.");
+            ? $"Store '{text}' is ambiguous; name one of: {string.Join(", ", candidates)}."
+            : all.Count == 0 ? "The organization has no stores yet." : $"No store matches '{text}'; stores: {string.Join(", ", candidates)}.");
     }
 
     /// <summary>Items by barcode, then by every token of the query, then fuzzy (docs/retail/search.md).</summary>
@@ -71,7 +71,7 @@ public sealed class RetailQueries(ISynectDbContext db, ITenantContext tenant, IO
             return new RetailResult<RetailItemMatch>(page, next, freshness, branches);
         }, ct);
 
-    /// <summary>Current prices (valid_to null) of the items the query finds, per pharmacy, with the spread per currency.</summary>
+    /// <summary>Current prices (valid_to null) of the items the query finds, per store, with the spread per currency.</summary>
     public Task<RetailResult<RetailItemPrices>> PricesAsync(string item, string? branch, int limit, string? cursor, TimeSpan staleAfter, CancellationToken ct) =>
         RunAsync(async token =>
         {
@@ -111,7 +111,7 @@ public sealed class RetailQueries(ISynectDbContext db, ITenantContext tenant, IO
         var connectionIds = branches.Where(b => b.ConnectionId is not null).Select(b => b.ConnectionId!.Value).Distinct().ToArray();
         var codes = branches.ToDictionary(b => b.Id, b => b.Code);
 
-        // Scope: the pharmacies' own items, and the common items (branch_id null) of their connections.
+        // Scope: the stores' own items, and the common items (branch_id null) of their connections.
         Sql Scope() => new Sql().Raw(" from retail_items i where i.tenant_id = ").P(TenantId)
             .Raw(" and not i.is_deleted and (i.branch_id = any(").P(branchIds).Raw(") or (i.branch_id is null and i.connection_id = any(").P(connectionIds).Raw(")))");
         const string Columns = "select i.id as item_id, i.source_id, i.name, i.branch_id, i.form_norm, i.dosage_norm, i.pack_qty, i.barcodes";

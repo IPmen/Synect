@@ -123,7 +123,7 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         Assert.Equal(values.Select(v => (v.Key.Trim(), (long)v.Value)), totals);
         Assert.Equal(2, totals.Count); // UZS and USD apart
         Assert.Equal(JsonValueKind.Null, rows.Single(r => r.GetProperty("branch").GetString() == "S2" && Name(r) == "Аскорбинка").GetProperty("value").ValueKind);
-        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString() == "Items without a current price in their pharmacy have no value.");
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString() == "Items without a current price in their store have no value.");
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         // Never sold in the known history: no last sale date and no day count (not 0001-01-01).
         Assert.All(Rows(body), r => Assert.Equal(JsonValueKind.Null, r.GetProperty("last_sale_date").ValueKind));
         Assert.All(Rows(body), r => Assert.Equal(JsonValueKind.Null, r.GetProperty("days_without_sales").ValueKind));
-        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Counted back from each pharmacy's last loaded sales day", StringComparison.Ordinal));
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Counted back from each store's last loaded sales day", StringComparison.Ordinal));
         Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("The sales history of S2 is shorter than 90 days", StringComparison.Ordinal));
 
         // 10 days: Ибупрофен last sold 20 October (17 days before 6 November) is stale too; its days follow the lines.
@@ -276,7 +276,7 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         Assert.Equal(4m, row.GetProperty("quantity").GetDecimal());
         Assert.Equal(first, row.GetProperty("as_of").GetDateTimeOffset());
         Assert.Equal("load_failed", Assert.Single(body.GetProperty("data").GetProperty("retail_freshness").EnumerateArray()).GetProperty("state").GetString());
-        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("The last stock load of the pharmacy Аптека (F1) failed", StringComparison.Ordinal));
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("The last stock load of the store Аптека (F1) failed", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -287,7 +287,7 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
         var states = body.GetProperty("data").GetProperty("retail_freshness").EnumerateArray()
             .Select(e => $"{e.GetProperty("branch").GetString()}:{e.GetProperty("group").GetString()}:{e.GetProperty("state").GetString()}").ToList();
         Assert.Equal(["S1:stock:fresh", "S1:sales:fresh", "S2:stock:fresh", "S2:sales:fresh", "S3:stock:not_connected", "S3:sales:not_connected"], states);
-        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Totals include 2 of 3 pharmacies", StringComparison.Ordinal));
+        Assert.Contains(body.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("Totals include 2 of 3 stores", StringComparison.Ordinal));
 
         var other = await f.Host.CreateTenantAsync("Other stock " + Guid.NewGuid().ToString("N")[..6]);
         await f.Host.InTenantAsync(other, sp => sp.GetRequiredService<Synect.Application.Modules.OrganizationModuleService>().EnableAsync(RetailModule.ModuleCode, "test", CancellationToken.None));

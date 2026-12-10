@@ -6,7 +6,7 @@ using Synect.Domain.Retail;
 
 namespace Synect.Application.Retail.Queries;
 
-/// <summary>Value of a stock quantity in one currency: at the current price of the pharmacy, or at the cost the source sent.</summary>
+/// <summary>Value of a stock quantity in one currency: at the current price of the store, or at the cost the source sent.</summary>
 public sealed record RetailStockValue(long AmountMinor, string Currency);
 
 public sealed record RetailStockRow(string BranchCode, string BranchName, RetailItemRef Item, decimal Quantity, DateTimeOffset AsOf, RetailStockValue? Value, long? PriceMinor, string? PriceCurrency);
@@ -17,16 +17,16 @@ public sealed record RetailStaleRow(string BranchCode, string BranchName, Retail
 public sealed record RetailCoverRow(string BranchCode, string BranchName, RetailItemRef Item, decimal Quantity, decimal SoldInWindow, int DaysInWindow,
     decimal? AveragePerDay, decimal? CoverDays, string State);
 
-/// <summary>Reference day of a pharmacy for stale stock and cover: the last loaded sales day, and the first day with sales data.</summary>
+/// <summary>Reference day of a store for stale stock and cover: the last loaded sales day, and the first day with sales data.</summary>
 public sealed record RetailSalesHistory(string BranchCode, DateOnly? LoadedThrough, DateOnly? FirstSaleDay);
 
 public sealed record RetailStockAnswer<T>(IReadOnlyList<T> Rows, IReadOnlyList<RetailStockValue> Totals, IReadOnlyList<RetailSalesHistory> History);
 
 /// <summary>
 /// Stock queries of the retail module (docs/retail/stock.md). They read retail_stock (the current stock per connection,
-/// pharmacy and item, as of the snapshot that last changed it), retail_prices (current prices) and the sales aggregates
+/// store and item, as of the snapshot that last changed it), retail_prices (current prices) and the sales aggregates
 /// (retail_sales_daily, retail_sales_daily_branch) and the load state; never retail_sale_lines. Stale stock and cover count
-/// from the pharmacy's last LOADED sales day (retail_load_state), not from today.
+/// from the store's last LOADED sales day (retail_load_state), not from today.
 /// </summary>
 public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> analytics, TimeProvider time, RetailSalesQueries sales,
     IOptions<RetailOptions> retail)
@@ -67,10 +67,10 @@ public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantConte
     // ---- retail_stale_stock ------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Items in stock whose last sale is older than <paramref name="days"/> days before the pharmacy's last loaded sales day, or
-    /// that have no sale in the known history. When the pharmacy's sales history is shorter than the days asked, such items
+    /// Items in stock whose last sale is older than <paramref name="days"/> days before the store's last loaded sales day, or
+    /// that have no sale in the known history. When the store's sales history is shorter than the days asked, such items
     /// get is_history_short instead: there is not enough history to call them stale. Selection, ranking, the page and the
-    /// totals are one SQL statement (a chain of 100 pharmacies has tens of thousands of stock rows; docs/retail/stock.md).
+    /// totals are one SQL statement (a chain of 100 stores has tens of thousands of stock rows; docs/retail/stock.md).
     /// </summary>
     public Task<RetailPage<RetailStockAnswer<RetailStaleRow>>> StaleStockAsync(string? branch, int days, long? minValueMinor, string valueAt, int limit, string? cursor,
         TimeSpan staleAfter, CancellationToken ct) =>
@@ -79,7 +79,7 @@ public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantConte
             var branches = await BranchesAsync(branch, token);
             var history = await HistoryAsync(branches, token);
             var after = DecodeCursor(cursor, 6);
-            // Pharmacies without loaded sales are left out (retail_freshness says why).
+            // Stores without loaded sales are left out (retail_freshness says why).
             var loaded = branches.Where(b => history[b.Code].LoadedThrough is not null).ToList();
             var rows = new List<RetailStaleRow>();
             var totals = new List<RetailStockValue>();
@@ -143,7 +143,7 @@ public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantConte
     // ---- retail_stock_cover ------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Days of stock = stock / average daily quantity sold in the window ending at the pharmacy's last loaded sales day. The
+    /// Days of stock = stock / average daily quantity sold in the window ending at the store's last loaded sales day. The
     /// average is over the loaded days of the window (not before the first day with sales data). No net sales in the window:
     /// cover null, state no_sales_in_window (no number is made up). Selection, ranking and the page are one SQL statement;
     /// the shown average and cover are computed from its quantities exactly as before (decimal, rounding half to even).
@@ -296,7 +296,7 @@ public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantConte
     // ---- shared ------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Current stock per pharmacy and item (summed over connections), with the value at the current price of the pharmacy or at
+    /// Current stock per store and item (summed over connections), with the value at the current price of the store or at
     /// the cost of the stock (only when every stock row has a cost in one currency).
     /// </summary>
     private async Task<List<(RetailStockRow Row, bool CostKnown)>> StockRowsAsync(IReadOnlyList<RetailBranch> branches, Guid[]? itemIds, string valueAt, decimal? above,
@@ -321,7 +321,7 @@ public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantConte
     }
 
     /// <summary>
-    /// Current stock per pharmacy and item (summed over connections) with the current price of the pharmacy (retail_prices,
+    /// Current stock per store and item (summed over connections) with the current price of the store (retail_prices,
     /// valid_to null) and the cost of the stock; keyset (branch code, item name, item id) when <paramref name="after"/> is given.
     /// </summary>
     private Sql StockSql(IReadOnlyList<RetailBranch> branches, Guid[]? itemIds, decimal? above, string?[]? after)
@@ -373,7 +373,7 @@ public sealed partial class RetailStockQueries(ISynectDbContext db, ITenantConte
         public long CostKnown { get; set; }
     }
 
-    /// <summary>The last loaded sales day (retail_load_state, sales) and the first day with sales data of each pharmacy.</summary>
+    /// <summary>The last loaded sales day (retail_load_state, sales) and the first day with sales data of each store.</summary>
     private async Task<Dictionary<string, RetailSalesHistory>> HistoryAsync(IReadOnlyList<RetailBranch> branches, CancellationToken ct)
     {
         var ids = branches.Select(b => b.Id).ToList();
