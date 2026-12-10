@@ -916,6 +916,11 @@ namespace Synect.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("{}")
                         .HasColumnName("extra");
 
+                    b.Property<string>("ItemRef")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("item_ref");
+
                     b.Property<string>("Name")
                         .HasColumnType("text")
                         .HasColumnName("name");
@@ -939,6 +944,10 @@ namespace Synect.Infrastructure.Persistence.Migrations
 
                     b.HasKey("TenantId", "DocumentRef", "LineNo")
                         .HasName("pk_accounting_document_lines");
+
+                    b.HasIndex("TenantId", "ItemRef")
+                        .HasDatabaseName("ix_accounting_document_lines_tenant_id_item_ref")
+                        .HasFilter("item_ref is not null");
 
                     b.ToTable("accounting_document_lines", (string)null);
                 });

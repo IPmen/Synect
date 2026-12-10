@@ -246,6 +246,59 @@ public sealed class OneCRetailProjectionTests(IngestFixture f) : IClassFixture<I
         Assert.DoesNotContain(data.GetProperty("rows").EnumerateArray(), r => r.GetProperty("state").GetString() == "will_not_sell_in_time");
     }
 
+    [Fact]
+    public async Task Purchase_prices_say_when_1c_sends_no_purchases_and_with_item_lines_show_rises_suppliers_and_sales_below_cost()
+    {
+        RequirePostgres();
+        var org = await f.NewOrganizationAsync("1C purchases " + Guid.NewGuid().ToString("N")[..6]);
+        var steps = new OneCSampleScenarios(f.Client(org));
+        await steps.PharmacyAsync();
+        await ConnectAsync(org.TenantId);
+        Assert.True((await RunAsync(org.TenantId)).Write!.IsComplete);
+        var key = await f.CreateMcpKeyAsync(org.TenantId);
+        await using var client = await McpFixtureClient(key);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5));
+        var period = new { from = today.AddDays(-200).ToString("yyyy-MM-dd"), to = today.ToString("yyyy-MM-dd") };
+
+        // No purchases yet: said plainly, no rows.
+        var (none, noneRaw) = await McpFixture.CallAsync(client, "retail_purchase_prices", period);
+        Assert.True(noneRaw.IsError != true, none.GetRawText());
+        Assert.Equal("not_connected", none.GetProperty("data").GetProperty("purchase_data").GetString());
+        Assert.Empty(none.GetProperty("data").GetProperty("rows").EnumerateArray());
+
+        // Purchases without item lines (the "Mirror item" lines of today's exports): no prices either.
+        await SendAsync(f.Client(org), "documents", OneCSampleClient.Document("po-plain", "Purchase", "cp-x", "301000001", 500_000m, T));
+        var (plain, _) = await McpFixture.CallAsync(client, "retail_purchase_prices", new { from = "2026-10-15", to = "2026-10-15" });
+        Assert.Equal("no_item_lines", plain.GetProperty("data").GetProperty("purchase_data").GetString());
+
+        await steps.PharmacyPurchasesAsync(today);
+        Assert.All(steps.Steps, s => Assert.True(s.Ok, $"{s.Name}: {s.Actual}"));
+        var (all, allRaw) = await McpFixture.CallAsync(client, "retail_purchase_prices", new { period.from, period.to, limit = 100 });
+        Assert.True(allRaw.IsError != true, all.GetRawText());
+        var data = all.GetProperty("data");
+        var plainInPeriod = new DateOnly(2026, 10, 15) >= today.AddDays(-200) && new DateOnly(2026, 10, 15) <= today;
+        Assert.Equal(plainInPeriod ? "partial" : "complete", data.GetProperty("purchase_data").GetString());
+        var rows = data.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(36, rows.Count);
+        string Name(JsonElement r) => r.GetProperty("item").GetProperty("name").GetRawText();
+        // Item 7 is bought above its retail price now; item 14 has no retail price; every fifth item is 25% dearer.
+        var below = rows.Single(r => r.GetProperty("state").GetString() == "below_cost");
+        Assert.Contains("Колдрекс", System.Text.RegularExpressions.Regex.Unescape(Name(below)));
+        Assert.True(below.GetProperty("markup_percent").GetDecimal() < 0);
+        Assert.Equal("no_retail_price", rows.Single(r => System.Text.RegularExpressions.Regex.Unescape(Name(r)).Contains("Аевит")).GetProperty("state").GetString());
+        var (rising, _) = await McpFixture.CallAsync(client, "retail_purchase_prices", new { period.from, period.to, view = "rising", min_change_percent = 20, limit = 100 });
+        var risen = rising.GetProperty("data").GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(9, risen.Count); // items 0, 5, ..., 35 (25%) and item 7
+        Assert.All(risen, r => Assert.True(r.GetProperty("change_percent").GetDecimal() >= 20));
+        // Supplier filter by TIN; each item has one supplier, its last price.
+        var (bySupplier, _) = await McpFixture.CallAsync(client, "retail_purchase_prices", new { period.from, period.to, supplier = OneCSampleClient.Tin(702), limit = 100 });
+        var supplied = bySupplier.GetProperty("data").GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(12, supplied.Count);
+        Assert.All(supplied, r => Assert.Single(r.GetProperty("suppliers").EnumerateArray()));
+        var (low, _) = await McpFixture.CallAsync(client, "retail_purchase_prices", new { period.from, period.to, view = "low_markup" });
+        Assert.Equal("below_cost", low.GetProperty("data").GetProperty("rows")[0].GetProperty("state").GetString());
+    }
+
     private async Task<ModelContextProtocol.Client.McpClient> McpFixtureClient(Synect.Application.Access.CreatedApiKey key)
     {
         // A fresh Api per call: tools/list caches the modules of a key (Mcp:ModuleListCache) in the Api process.

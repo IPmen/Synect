@@ -18,7 +18,7 @@ namespace Synect.Mcp.Modules.Retail;
 public sealed class RetailMcpModule : ISynectModule
 {
     public string Code => RetailModule.ModuleCode;
-    public IReadOnlyList<Type> ToolTypes => [typeof(RetailTools), typeof(RetailSalesTools), typeof(RetailStockTools)];
+    public IReadOnlyList<Type> ToolTypes => [typeof(RetailTools), typeof(RetailSalesTools), typeof(RetailStockTools), typeof(RetailPurchaseTools)];
     public IReadOnlyDictionary<string, string> ToolScopes => new Dictionary<string, string>();
     public IReadOnlyList<AdapterKind> AdapterKinds => [AdapterKind.Retail];
 
@@ -42,6 +42,7 @@ public sealed class RetailMcpModule : ISynectModule
         [RetailStockTools.Stock] = new("table", "fact", ShowRows: 10, Hint: "Quantity as of the snapshot time (as_of), not 'now'; value per currency. " + Freshness),
         [RetailStockTools.StaleStock] = new("issues", "estimate", ShowRows: 5, Hint: "Never call an item illiquid without \"по данным кассы за N дней\"; is_history_short is not stale; counted from reference_date. " + Freshness),
         [RetailStockTools.StockCover] = new("table", "estimate", ShowRows: 10, Hint: "Days of stock as an estimate from the average sales of the loaded window; no number for no_sales_in_window. " + Freshness),
+        [RetailPurchaseTools.PurchasePrices] = new("issues", "estimate", ShowRows: 10, Hint: "Read purchase_data first: not_connected or no_item_lines means 1C sends no purchase prices per item: say so and stop. Otherwise first the count below cost and with low markup from summary, then the rows (item, last purchase price and supplier, change in percent, retail price, markup). Possible problems, not losses already made."),
         [RetailStockTools.ExpiringStock] = new("issues", "estimate", ShowRows: 10, Hint: "First the expired value and the value at risk per currency, then the batches (item, store, series, expiry date, days left, quantity at risk). Name the stores that send no expiry dates. " + Freshness),
     };
 }

@@ -239,6 +239,8 @@ public static class IngestSchema
                 F("line_no", IngestFieldType.Int, false, "line_number", "row_no"),
                 F("name", IngestFieldType.Text, false, "description", "product"),
                 F("product_code", IngestFieldType.ShortText, false, "code", "catalog_code", "ikpu"),
+                // The 1C item (Номенклатура) of the line: links purchase lines to the catalog and the retail items (purchase prices).
+                F("item_ref", IngestFieldType.Ref, false, "nomenclature_ref", "product_ref", "goods_ref"),
                 F("quantity", IngestFieldType.Decimal, false, "qty"),
                 Money("price", false),
                 F("vat_rate", IngestFieldType.Rate, false, "vat_percent"),

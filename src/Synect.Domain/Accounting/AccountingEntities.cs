@@ -130,6 +130,10 @@ public class AccountingDocumentLine : ITenantOwned
     public int LineNo { get; set; }
     public string? Name { get; set; }
     public string? ProductCode { get; set; }
+
+    /// <summary>Ref of the 1C item (Номенклатура) of the line; links purchases to catalog_items and retail_items (source_id).</summary>
+    public string? ItemRef { get; set; }
+
     public decimal? Quantity { get; set; }
     public long? PriceMinor { get; set; }
     public decimal? VatRate { get; set; }

@@ -303,6 +303,6 @@ public sealed class RetailStockToolsTests(RetailStockFixture f) : IClassFixture<
             Assert.Equal("module_not_enabled", refused.GetProperty("error").GetProperty("code").GetString());
         }
         await using (var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key))
-            Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length - 1 + 11, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
+            Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length - 1 + 12, (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Count);
     }
 }

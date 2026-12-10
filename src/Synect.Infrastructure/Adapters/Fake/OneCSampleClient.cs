@@ -418,8 +418,8 @@ public sealed class OneCSampleScenarios(OneCSampleClient client)
             ("Термометр электронный", 6), ("Шприц 5 мл №10", 6),
         ];
         string[] warehouses = ["Аптека №1 Чиланзар", "Аптека №2 Юнусабад", "Аптека №3 Мирабад", "Центральный склад"];
-        static decimal Retail(int i) => 8_000m + (i * 3_700 % 60_000) / 100 * 100;
-        var withoutRetail = new HashSet<int> { 14, 29, 35 };
+        static decimal Retail(int i) => PharmacyRetail(i);
+        var withoutRetail = PharmacyWithoutRetail;
 
         await StepAsync("pharmacy: groups", "accepted", client.Envelope("categories", b + "-c", 1,
             groups.Select((g, i) => OneCSampleClient.Category($"ph-cat-{i}", g, null, at))), r => r.Int("rejected") == 0, ct: ct);
@@ -450,6 +450,63 @@ public sealed class OneCSampleScenarios(OneCSampleClient client)
 
     private const int PharmacyGoods = 36;
     private const int PharmacyWarehouses = 4;
+
+    /// <summary>Retail price of item i of <see cref="PharmacyAsync"/>; these items have none.</summary>
+    private static decimal PharmacyRetail(int i) => 8_000m + (i * 3_700 % 60_000) / 100 * 100;
+
+    private static readonly HashSet<int> PharmacyWithoutRetail = [14, 29, 35];
+
+    /// <summary>
+    /// Purchases of the goods of <see cref="PharmacyAsync"/> (Поступление товаров, posted) over the 6 months before <paramref name="today"/>,
+    /// with lines naming the 1C item (item_ref), quantity and price, as the 1C extension sends them once its export has the lines:
+    /// 3 suppliers, one document per supplier every 2 weeks for a third of the goods each. The purchase price is about 70% of the retail
+    /// price; every fifth item gets 25% dearer over the half year; item 7 is now bought above its retail price (below cost); the third
+    /// supplier is 3% cheaper. Fixed refs ("ph-"): a second run answers "unchanged".
+    /// </summary>
+    public async Task PharmacyPurchasesAsync(DateOnly today, CancellationToken ct = default)
+    {
+        var at = new DateTimeOffset(today.ToDateTime(new TimeOnly(9, 0)), TimeSpan.FromHours(5));
+        var b = "pharmacy-purchases-" + _run;
+        string[] suppliers = ["Гранд Фарм Дистрибьюшн", "Медсервис Трейд", "Фарм Логистик Сервис"];
+        await StepAsync("pharmacy: suppliers", "accepted", client.Envelope("counterparties", b + "-cp", 1,
+            suppliers.Select((s, i) => OneCSampleClient.Counterparty($"ph-sup-{i}", s, OneCSampleClient.Tin(700 + i), at))), r => r.Int("rejected") == 0, ct: ct);
+        var documents = new List<Dictionary<string, object?>>();
+        for (var week = 26; week >= 0; week -= 2)
+        {
+            var date = today.AddDays(-week * 7);
+            var progress = (26 - week) / 26m; // 0 half a year ago, 1 now
+            for (var s = 0; s < suppliers.Length; s++)
+            {
+                var lines = new List<Dictionary<string, object?>>();
+                for (var i = s; i < PharmacyGoods; i += suppliers.Length)
+                {
+                    var price = PharmacyRetail(i) * 0.7m * (i % 5 == 0 ? 1 + 0.25m * progress : 1m) * (s == 2 ? 0.97m : 1m);
+                    if (i == 7) price = PharmacyRetail(i) * (0.75m + 0.4m * progress);
+                    price = Math.Round(price / 100m) * 100m;
+                    var quantity = 10 + (i * 3 + week) % 40;
+                    lines.Add(new Dictionary<string, object?>
+                    {
+                        ["line_no"] = lines.Count + 1, ["item_ref"] = $"ph-it-{i}", ["name"] = $"Товар ph-it-{i}", ["quantity"] = quantity,
+                        ["price"] = price.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), ["vat_rate"] = "Без НДС",
+                        ["amount"] = (price * quantity).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    });
+                }
+                var total = lines.Sum(l => decimal.Parse((string)l["amount"]!, System.Globalization.CultureInfo.InvariantCulture));
+                var reference = $"ph-po-{week:00}-{s}";
+                documents.Add(new Dictionary<string, object?>
+                {
+                    ["ref"] = reference, ["doc_kind"] = "Purchase", ["doc_type"] = "ПоступлениеТоваровУслуг", ["number"] = $"П-{week:00}{s}",
+                    ["date"] = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), ["posted"] = true, ["is_deleted"] = false,
+                    ["counterparty_ref"] = $"ph-sup-{s}", ["counterparty_tin"] = OneCSampleClient.Tin(700 + s), ["currency"] = "UZS",
+                    ["amount_total"] = total.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    ["due_date"] = date.AddDays(30).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    ["modified_at"] = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "T10:00:00", ["lines"] = lines,
+                });
+            }
+        }
+        await StepAsync($"pharmacy: purchases ({documents.Count} documents with item lines)", "accepted",
+            client.Envelope("documents", b + "-d", 1, documents), r => r.Int("rejected") == 0, ct: ct);
+    }
 
     /// <summary>Stock of item i in warehouse w of <see cref="PharmacyAsync"/>: pharmacies have a few negative, zero and low rows.</summary>
     private static decimal PharmacyQuantity(int i, int w) => w == 3 ? 40m + i * 5 % 160 : (i * 7 + w * 13) % 60 - 5;

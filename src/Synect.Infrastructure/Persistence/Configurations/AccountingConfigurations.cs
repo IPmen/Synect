@@ -107,6 +107,9 @@ internal sealed class AccountingDocumentLineConfiguration : IEntityTypeConfigura
         b.HasKey(e => new { e.TenantId, e.DocumentRef, e.LineNo });
         b.Property(e => e.DocumentRef).HasMaxLength(AccountingRecordConfiguration.RefLength);
         b.Property(e => e.ProductCode).HasMaxLength(AccountingRecordConfiguration.ShortTextLength);
+        b.Property(e => e.ItemRef).HasMaxLength(AccountingRecordConfiguration.RefLength);
+        // Purchase prices of an item (retail_purchase_prices): only lines linked to an item.
+        b.HasIndex(e => new { e.TenantId, e.ItemRef }).HasFilter("item_ref is not null");
         b.Property(e => e.Quantity).HasColumnType("numeric(28,6)");
         b.Property(e => e.VatRate).HasColumnType("numeric(9,4)");
         b.Property(e => e.Extra).HasColumnType(TenantEntityConfiguration.Jsonb).HasDefaultValue("{}");
