@@ -113,8 +113,10 @@ public sealed class RetailGroceryDemoTests(RetailGroceryDemoFixture f) : IClassF
         var perDay = Rows(week).ToDictionary(r => r.GetProperty("bucket").GetString()!, r => r.GetProperty("net_per_day").GetProperty("amount_minor").GetInt64());
         Assert.True(perDay["6_saturday"] > perDay["2_tuesday"], string.Join(", ", perDay));
         var hours = Rows(await f.CallAsync("retail_sales_summary", new { from = "2026-10-08", to = "2026-11-06", group_by = "hour", limit = 200 }));
-        Assert.True(hours.Count >= 14);
-        Assert.DoesNotContain(hours, r => r.GetProperty("bucket").GetString() is "03" or "04" or "05");
+        // Open 07:00-22:59, the evening peak at 18-20.
+        Assert.Equal(16, hours.Count);
+        var hour = hours.ToDictionary(r => r.GetProperty("bucket").GetString()!, r => r.GetProperty("net_per_day").GetProperty("amount_minor").GetInt64());
+        Assert.True(hour["19"] > hour["09"] * 1.5m, string.Join(", ", hour));
     }
 
     [Fact]

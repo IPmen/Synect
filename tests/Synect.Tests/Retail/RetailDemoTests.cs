@@ -275,10 +275,11 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
         Require();
         var hours = await f.CallAsync("retail_sales_summary", new { from = "2026-10-08", to = "2026-11-06", group_by = "hour", limit = 200 });
         var byDay = await f.CallAsync("retail_sales_summary", new { from = "2026-10-08", to = "2026-11-06", group_by = "day", limit = 200 });
-        // Receipts from 08:00 to 21:59, returns up to half an hour later.
-        Assert.All(Rows(hours), r => Assert.InRange(int.Parse(r.GetProperty("bucket").GetString()!, System.Globalization.CultureInfo.InvariantCulture), 8, 22));
-        // The hour after closing has returns only (negative net); the opening hours sell.
-        Assert.All(Rows(hours).Where(r => r.GetProperty("bucket").GetString() != "22"), r => Assert.True(Minor(r, "net_per_day") > 0, r.GetRawText()));
+        // Receipts and their returns from 08:00 to 21:59, with the evening peak after work and the morning one.
+        Assert.All(Rows(hours), r => Assert.InRange(int.Parse(r.GetProperty("bucket").GetString()!, System.Globalization.CultureInfo.InvariantCulture), 8, 21));
+        Assert.All(Rows(hours), r => Assert.True(Minor(r, "net_per_day") > 0, r.GetRawText()));
+        var hour = Rows(hours).ToDictionary(r => r.GetProperty("bucket").GetString()!, r => Minor(r, "net_per_day"));
+        Assert.True(hour["18"] > hour["14"] * 1.5m && hour["10"] > hour["08"] * 1.5m, string.Join(", ", hour));
         var total = hours.GetProperty("data").GetProperty("totals")[0];
         Assert.Equal(Minor(byDay.GetProperty("data").GetProperty("totals")[0], "money", "net"), Minor(total, "money", "net"));
         Assert.Equal(byDay.GetProperty("data").GetProperty("totals")[0].GetProperty("receipts").GetInt64(), total.GetProperty("receipts").GetInt64());

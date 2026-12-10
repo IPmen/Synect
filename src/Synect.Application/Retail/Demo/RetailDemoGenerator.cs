@@ -433,7 +433,7 @@ public sealed class RetailDemoGenerator
                     : 1 + (random.NextDouble() < 0.15 ? random.Next(1, 3) : 0)));
             }
             if (picked.Count == 0) continue;
-            var soldAt = At(day, 8 + random.Next(14), random.Next(60));
+            var soldAt = At(day, Hour(random), random.Next(60));
             var docLines = picked.Select((p, n) => Line(b, id, n, p.Item, p.Qty, random)).ToList();
             docs.Add(new RetailDocumentInput(id, b.Code, day, soldAt, RetailDocKind.Sale, docLines.Sum(l => l.AmountMinor), "UZS"));
             lines.AddRange(docLines);
@@ -446,7 +446,7 @@ public sealed class RetailDemoGenerator
             {
                 var rid = id + "-R";
                 var rl = Line(b, rid, 0, first, picked[0].Qty < 1 ? picked[0].Qty : 1m, random);
-                docs.Add(new RetailDocumentInput(rid, b.Code, day, soldAt.AddMinutes(30), RetailDocKind.Return, rl.AmountMinor, "UZS"));
+                docs.Add(new RetailDocumentInput(rid, b.Code, day, soldAt.AddMinutes(Math.Min(30, 59 - soldAt.Minute)), RetailDocKind.Return, rl.AmountMinor, "UZS"));
                 lines.Add(rl);
                 count++;
             }
@@ -463,6 +463,23 @@ public sealed class RetailDemoGenerator
             docs.Add(new RetailDocumentInput(sid + "-R", b.Code, day, At(day, 18), RetailDocKind.Return, r.AmountMinor, "UZS"));
             lines.Add(r);
         }
+    }
+
+    /// <summary>
+    /// Receipts per hour of an ordinary day (relative weights from the opening hour): pharmacies 08:00-21:59 with a morning
+    /// peak at 10-11 and the evening peak at 18-19 after work; shops 07:00-22:59, quieter mornings and the evening peak at 18-20.
+    /// </summary>
+    private static readonly (int Open, double[] Weights) PharmacyHours = (8, [4, 7, 9, 9, 7, 6, 5, 5, 6, 8, 10, 9, 6, 3]);
+
+    private static readonly (int Open, double[] Weights) GroceryHours = (7, [3, 5, 6, 6, 6, 7, 7, 6, 6, 7, 9, 11, 12, 10, 7, 4]);
+
+    private int Hour(Random random)
+    {
+        var (open, weights) = _grocery ? GroceryHours : PharmacyHours;
+        var x = random.NextDouble() * weights.Sum();
+        for (var i = 0; i < weights.Length; i++)
+            if ((x -= weights[i]) < 0) return open + i;
+        return open + weights.Length - 1;
     }
 
     private RetailLineInput Line(RetailDemoBranch b, string doc, int n, RetailDemoItem item, decimal qty, Random random)
