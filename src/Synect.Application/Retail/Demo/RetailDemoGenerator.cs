@@ -45,6 +45,9 @@ public sealed record RetailDemoItem(string SourceId, string Name, string Categor
 
     /// <summary>Shelf life in days (grocery); null: the pharmacy rules (5 to 25 months).</summary>
     public int? ShelfDays { get; init; }
+
+    /// <summary>The base product (Чай, Парацетамол) the item is a variant of.</summary>
+    public string Base { get; init; } = "";
 }
 
 /// <summary>The planted patterns: which items and pharmacies show what (the tests look for each one).</summary>
@@ -60,6 +63,12 @@ public sealed record RetailDemoPatterns(
 
     /// <summary>The pharmacy whose software sends no expiry dates (its stock is not checked).</summary>
     public string NoExpiryBranch { get; init; } = "";
+
+    /// <summary>Base products bought together: with an item of the first, an item of the second is added to a good part of the receipts.</summary>
+    public IReadOnlyList<(string Base, string With, double Chance)> BoughtTogether { get; init; } = [];
+
+    /// <summary>Base products that sell much more in the rush before a major holiday, per holiday code (shops only).</summary>
+    public IReadOnlyDictionary<string, string[]> HolidayRush { get; init; } = new Dictionary<string, string[]>();
 }
 
 /// <summary>
@@ -98,7 +107,13 @@ public sealed class RetailDemoGenerator
             ShortHistoryBranch: "OLM")
         {
             ExpiredItem = stale[0], ExpiringSlowItem = slow, NoExpiryBranch = "MIR",
+            BoughtTogether = _grocery
+                ? [("Чай", "Сахар", 0.4), ("Пельмени", "Сметана", 0.45), ("Хлеб", "Молоко", 0.3)]
+                : [("Бинт стерильный", "Перекись водорода", 0.45), ("Терафлю", "Витамин C", 0.35)],
+            HolidayRush = _grocery ? GroceryRush : new Dictionary<string, string[]>(),
         };
+        _byBase = Items.Select((x, i) => (x.Base, i)).GroupBy(x => x.Base, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.i).ToArray(), StringComparer.Ordinal);
         _stale = stale.ToHashSet(StringComparer.Ordinal);
         _fast = fast.ToHashSet(StringComparer.Ordinal);
         // The fast items sell like the best sellers: three times the heaviest weight of the catalog.
@@ -111,6 +126,7 @@ public sealed class RetailDemoGenerator
     }
 
     private readonly bool _grocery;
+    private readonly Dictionary<string, int[]> _byBase;
     private readonly double[] _cumulative;
     private readonly double[] _cumulativeSeason;
     private readonly Dictionary<string, int> _branchIndex;
@@ -216,7 +232,7 @@ public sealed class RetailDemoGenerator
                     var index = items.Count;
                     var price = (long)Math.Round(b.Price * (1 + 0.15 * round) * (0.9 + random.NextDouble() * 0.3) / 100) * 100;
                     items.Add(new RetailDemoItem($"D{index:D5}", name, b.Category, price, Ean13($"478{_o.Seed % 100:D2}{index:D7}"),
-                        Math.Pow(1.0 / (1 + (index % 97)), 0.6) * (0.5 + random.NextDouble()), b.Cold));
+                        Math.Pow(1.0 / (1 + (index % 97)), 0.6) * (0.5 + random.NextDouble()), b.Cold) { Base = b.Name });
                 }
             }
             round++;
@@ -283,6 +299,17 @@ public sealed class RetailDemoGenerator
         ("Туалетная бумага", "Бытовая химия", ["№4"], 14_000_00, false, false, 1000),
     ];
 
+    /// <summary>What shops sell much more of in the 3 days before a major holiday.</summary>
+    private static readonly Dictionary<string, string[]> GroceryRush = new(StringComparer.Ordinal)
+    {
+        [RetailHolidays.NewYear] = ["Конфеты", "Шоколад", "Газированный напиток", "Сок", "Колбаса"],
+        [RetailHolidays.WomensDay] = ["Конфеты", "Шоколад", "Печенье", "Сок"],
+        [RetailHolidays.Navruz] = ["Рис", "Морковь", "Баранина", "Масло подсолнечное", "Мука"],
+        [RetailHolidays.RamazanHayit] = ["Мука", "Масло подсолнечное", "Сахар", "Конфеты", "Печенье"],
+        [RetailHolidays.QurbonHayit] = ["Рис", "Морковь", "Лук", "Масло подсолнечное", "Чай"],
+        [RetailHolidays.IndependenceDay] = ["Рис", "Морковь", "Говядина", "Масло подсолнечное", "Газированный напиток"],
+    };
+
     private static readonly string[] Brands = ["Bahor", "Lazzat", "Toza", "Shirin", "Asl", "Oltin", "Dala", "Yashil", "Sof", "Nur"];
 
     /// <summary>
@@ -309,7 +336,7 @@ public sealed class RetailDemoGenerator
                     items.Add(new RetailDemoItem($"G{index:D5}", name, b.Category, price, Ean13($"479{_o.Seed % 100:D2}{index:D7}"),
                         Math.Pow(1.0 / (1 + (index % 97)), 0.6) * (0.5 + random.NextDouble()), b.Seasonal)
                     {
-                        Unit = b.Weighed ? "кг" : "шт", Weighed = b.Weighed, ShelfDays = b.ShelfDays,
+                        Unit = b.Weighed ? "кг" : "шт", Weighed = b.Weighed, ShelfDays = b.ShelfDays, Base = b.Name,
                     });
                 }
             }
@@ -410,7 +437,12 @@ public sealed class RetailDemoGenerator
             ? day.DayOfWeek switch { DayOfWeek.Saturday => 1.15, DayOfWeek.Sunday => 1.1, DayOfWeek.Friday => 1.05, _ => 1.0 }
             : day.DayOfWeek == DayOfWeek.Sunday ? 0.65 : day.DayOfWeek == DayOfWeek.Saturday ? 0.85 : 1.0;
         var boost = season ? (_grocery ? 1.1 : 1.25) : 1.0;
-        var target = (int)Math.Round(_o.LinesPerDay * b.Factor * weekday * boost * (0.9 + random.NextDouble() * 0.2));
+        // Holidays: a rush in the 3 days before a major one (shops much more), quieter on the day itself.
+        var rush = RetailHolidays.RushOf(day, 3);
+        var holiday = rush is null ? RetailHolidays.On(day) : null;
+        var festive = rush is not null && Patterns.HolidayRush.TryGetValue(rush.Code, out var bases) ? bases.SelectMany(x => _byBase.GetValueOrDefault(x) ?? []).ToArray() : [];
+        var holidayFactor = rush is not null ? (_grocery ? 1.4 : 1.1) : holiday is not null ? (_grocery ? 0.85 : 0.7) : 1.0;
+        var target = (int)Math.Round(_o.LinesPerDay * b.Factor * weekday * boost * holidayFactor * (0.9 + random.NextDouble() * 0.2));
         var recent = day > LastDay.AddDays(-StaleDays);
         var spike = day > LastDay.AddDays(-30);
         var count = 0;
@@ -423,7 +455,8 @@ public sealed class RetailDemoGenerator
             var picked = new List<(RetailDemoItem Item, decimal Qty)>();
             for (var k = 0; k < size; k++)
             {
-                var index = Pick(random, season);
+                // Before a holiday a third of the picks are its festive goods (plov: rice, carrots, mutton; sweets for the New Year).
+                var index = festive.Length > 0 && random.NextDouble() < 0.33 ? festive[random.Next(festive.Length)] : Pick(random, season);
                 if (!Keeps(bi, index)) continue; // not in this pharmacy's range
                 var item = Items[index];
                 if (recent && _stale.Contains(item.SourceId)) continue; // stale items: no sale in the last 120 days
@@ -433,6 +466,16 @@ public sealed class RetailDemoGenerator
                     : 1 + (random.NextDouble() < 0.15 ? random.Next(1, 3) : 0)));
             }
             if (picked.Count == 0) continue;
+            // Bought together: with an item of the first base, often one of the second (one of its three most common variants).
+            foreach (var (pairBase, with, chance) in Patterns.BoughtTogether)
+            {
+                if (!picked.Any(p => p.Item.Base == pairBase) || random.NextDouble() >= chance) continue;
+                var options = _byBase[with];
+                var partner = options[random.Next(Math.Min(3, options.Length))];
+                var partnerItem = Items[partner];
+                if (!Keeps(bi, partner) || (recent && _stale.Contains(partnerItem.SourceId)) || picked.Any(p => p.Item.SourceId == partnerItem.SourceId)) continue;
+                picked.Add((partnerItem, partnerItem.Weighed ? Math.Round((decimal)(0.3 + random.NextDouble() * 2.2), 3) : 1));
+            }
             var soldAt = At(day, Hour(random), random.Next(60));
             var docLines = picked.Select((p, n) => Line(b, id, n, p.Item, p.Qty, random)).ToList();
             docs.Add(new RetailDocumentInput(id, b.Code, day, soldAt, RetailDocKind.Sale, docLines.Sum(l => l.AmountMinor), "UZS"));

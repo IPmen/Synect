@@ -86,7 +86,7 @@ public sealed record RetailPage<T>(T Data, string? NextCursor, RetailFreshnessRe
 /// of an item in a store); never retail_sale_lines. Every key starts with (tenant_id, branch_id, sale_date), so a period of
 /// some stores is a range scan of the primary keys. Amounts are per currency and never added across currencies.
 /// </summary>
-public sealed class RetailSalesQueries(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> analytics, TimeProvider time, RetailQueries items,
+public sealed partial class RetailSalesQueries(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> analytics, TimeProvider time, RetailQueries items,
     IOptions<RetailOptions> retail)
 {
     public static readonly IReadOnlyList<string> GroupBy = ["day", "week", "month", "branch", "weekday", "hour"];

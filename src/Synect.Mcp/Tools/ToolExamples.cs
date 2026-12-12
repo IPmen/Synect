@@ -17,6 +17,8 @@ public static class ToolExamples
         ["retail_top_items"] = "«Eng ko'p sotilgan dorilar qaysilar?», «Eng ko'p sotilgan mahsulotlar qaysilar?», «Қайси дорилар энг кам сотиляпти?»",
         ["retail_item_sales"] = "«Paratsetamol qancha sotildi?», «Ибупрофен ҳафталар бўйича қанча сотилди?»",
         ["retail_compare_branches"] = "«Qaysi dorixona ko'proq sotdi?», «Qaysi do'kon ko'proq sotdi?», «Қайси дорихона кўпроқ сотди?»",
+        ["retail_basket"] = "«Non bilan birga nima olishadi?», «Нон билан бирга нима олишади?»",
+        ["retail_holiday_sales"] = "«Navro'z oldidan savdo qanday?», «Ҳайит олдидан нима кўп сотилади?»",
         ["retail_returns"] = "«Qaytarilgan dorilar qaysilar?», «Қайси дорихонада қайтаришлар кўп?»",
         ["retail_stock"] = "«Omborda qancha dori bor?», «Do'konda qancha sut qoldi?», «Чилонзордаги дорихона қолдиқлари»",
         ["retail_stale_stock"] = "«Uzoq sotilmagan dorilar qaysilar?», «Қайси дорилар уч ойдан бери сотилмаяпти?»",

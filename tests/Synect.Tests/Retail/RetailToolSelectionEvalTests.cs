@@ -28,6 +28,8 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         ["retail_stock_cover"] = new { },
         ["retail_expiring_stock"] = new { },
         ["retail_purchase_prices"] = new { from = "2026-05-01", to = "2026-11-06" },
+        ["retail_basket"] = new { from = "2026-11-01", to = "2026-11-06" },
+        ["retail_holiday_sales"] = new { from = "2026-10-01", to = "2026-11-06" },
     };
 
     [Fact]
@@ -79,7 +81,7 @@ public sealed class RetailToolSelectionEvalTests(RetailSalesFixture f) : IClassF
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key);
         var tools = await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
         var retail = tools.Where(t => t.Name.StartsWith("retail_", StringComparison.Ordinal)).ToList();
-        Assert.Equal(12, retail.Count);
+        Assert.Equal(14, retail.Count);
         Assert.All(retail, t => Assert.Contains(RetailText.Rules, t.Description, StringComparison.Ordinal));
         // Every core tool but get_1c_goods, which the retail module supersedes (its goods are in retail_*).
         Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length - 1, tools.Count - retail.Count);

@@ -25,7 +25,7 @@ internal static class RetailSalesText
 /// (retail_sales_daily_branch, retail_sales_daily, retail_item_branch_state), never the receipt lines.
 /// </summary>
 [McpServerToolType]
-public sealed class RetailSalesTools(ToolRunner runner, Presenter p, RetailSalesQueries queries)
+public sealed partial class RetailSalesTools(ToolRunner runner, Presenter p, RetailSalesQueries queries)
 {
     public const string SalesSummary = "retail_sales_summary";
     public const string TopItems = "retail_top_items";

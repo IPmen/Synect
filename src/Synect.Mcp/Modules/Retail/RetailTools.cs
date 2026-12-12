@@ -38,6 +38,8 @@ public sealed class RetailMcpModule : ISynectModule
         [RetailSalesTools.TopItems] = new("chart", "fact", Chart: "bar", ShowRows: 10, Hint: "Ranked within each currency; for bottom say these items are in stock. " + Freshness),
         [RetailSalesTools.ItemSales] = new("chart", "fact", Chart: "line", Hint: "Quantity and net revenue per period; returns apart. " + Freshness),
         [RetailSalesTools.CompareBranches] = new("comparison", "fact", ShowRows: 10, Hint: "Rank and share of each store per currency; list the stores without data apart, never as zero. " + Freshness),
+        [RetailSalesTools.Basket] = new("table", "estimate", ShowRows: 8, Hint: "First the number of receipts with the item (summary), then the products: name, share of the item's receipts in percent, lift. A habit of customers, not a cause. " + Freshness),
+        [RetailSalesTools.HolidaySales] = new("comparison", "fact", ShowRows: 10, Hint: "Per holiday: net per day of the rush days and of the holiday against the ordinary days, change in percent. With items: the products that sell more, extra net per day. Name the holiday dates; say when they are estimated. " + Freshness),
         [RetailSalesTools.Returns] = new("table", "fact", ShowRows: 10, Hint: "Returned amount and its share of sales per currency. " + Freshness),
         [RetailStockTools.Stock] = new("table", "fact", ShowRows: 10, Hint: "Quantity as of the snapshot time (as_of), not 'now'; value per currency. " + Freshness),
         [RetailStockTools.StaleStock] = new("issues", "estimate", ShowRows: 5, Hint: "Never call an item illiquid without \"по данным кассы за N дней\"; is_history_short is not stale; counted from reference_date. " + Freshness),

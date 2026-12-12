@@ -233,6 +233,15 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
     }
 
     [Fact]
+    public async Task A_bandage_is_bought_with_hydrogen_peroxide()
+    {
+        Require();
+        var body = await f.CallAsync("retail_basket", new { from = "2026-10-08", to = "2026-11-06", item = "бинт стерильный" });
+        var top = Rows(body)[0].GetProperty("bought_with").GetProperty("name").GetProperty("untrusted_text").GetString()!;
+        Assert.Equal("Перекись водорода", f.Generator.Items.First(i => i.Name == top).Base);
+    }
+
+    [Fact]
     public async Task The_return_spike_item_tops_the_returns_and_the_leader_and_outsider_are_planted()
     {
         Require();
@@ -393,14 +402,14 @@ public sealed class RetailDemoTests(RetailDemoFixture f) : IClassFixture<RetailD
     }
 
     [Fact]
-    public async Task The_demo_key_lists_the_core_tools_but_get_1c_goods_and_12_retail_tools()
+    public async Task The_demo_key_lists_the_core_tools_but_get_1c_goods_and_14_retail_tools()
     {
         Require();
         await using var client = await f.Inner.ClientAsync(f.Inner.Api, f.Key.Key);
         var tools = (await client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(t => t.Name).ToList();
-        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length - 1 + 12, tools.Count);
+        Assert.Equal(Synect.Tests.Mcp.McpToolTests.AllTools.Length - 1 + 14, tools.Count);
         Assert.DoesNotContain("get_1c_goods", tools); // superseded by the retail module
-        Assert.Equal(12, tools.Count(t => t.StartsWith("retail_", StringComparison.Ordinal)));
+        Assert.Equal(14, tools.Count(t => t.StartsWith("retail_", StringComparison.Ordinal)));
     }
 }
 

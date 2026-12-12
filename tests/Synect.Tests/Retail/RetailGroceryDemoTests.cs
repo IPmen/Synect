@@ -156,4 +156,66 @@ public sealed class RetailGroceryDemoTests(RetailGroceryDemoFixture f) : IClassF
         var quantities = Rows(sales).Select(r => r.GetProperty("quantity").GetDecimal()).ToList();
         Assert.Contains(quantities, q => q != decimal.Truncate(q));
     }
+
+    private string? BaseOf(string name) => f.Generator.Items.FirstOrDefault(i => i.Name == name)?.Base;
+
+    private static string Untrusted(JsonElement e) => e.GetProperty("untrusted_text").GetString()!;
+
+    [Fact]
+    public async Task Tea_is_bought_with_sugar_and_the_planted_pairs_lead_the_pairs_of_the_month()
+    {
+        Require();
+        var tea = await f.CallAsync("retail_basket", new { from = "2026-10-08", to = "2026-11-06", item = "чай" });
+        var rows = Rows(tea);
+        Assert.True(rows.Count >= 3, tea.GetRawText());
+        // The top companions of tea are sugar (the planted pair), far above chance.
+        Assert.All(rows.Take(3), r => Assert.Equal("Сахар", BaseOf(Untrusted(r.GetProperty("bought_with").GetProperty("name")))));
+        Assert.True(rows[0].GetProperty("lift").GetDecimal() > 3);
+        Assert.True(tea.GetProperty("data").GetProperty("summary").GetProperty("item_receipts").GetInt64() > 100);
+        Assert.All(rows, r => Assert.True(r.GetProperty("lift").GetDecimal() >= 1.5m));
+
+        var pairsBody = await f.CallAsync("retail_basket", new { from = "2026-10-08", to = "2026-11-06", limit = 10 }); Assert.True(pairsBody.TryGetProperty("data", out _), pairsBody.GetRawText()); var pairs = Rows(pairsBody);
+        var planted = f.Generator.Patterns.BoughtTogether.Select(p => (p.Base, p.With)).ToHashSet();
+        Assert.Contains(pairs, r =>
+        {
+            var a = BaseOf(Untrusted(r.GetProperty("first").GetProperty("name")));
+            var b = BaseOf(Untrusted(r.GetProperty("second").GetProperty("name")));
+            return a is not null && b is not null && (planted.Contains((a, b)) || planted.Contains((b, a)));
+        });
+
+        var dumplings = Rows(await f.CallAsync("retail_basket", new { from = "2026-10-08", to = "2026-11-06", item = "пельмени" }));
+        Assert.Equal("Сметана", BaseOf(Untrusted(dumplings[0].GetProperty("bought_with").GetProperty("name"))));
+        var categories = await f.CallAsync("retail_basket", new { from = "2026-10-08", to = "2026-11-06", item = "пельмени", level = "category" });
+        Assert.Equal("category", categories.GetProperty("data").GetProperty("level").GetString());
+        Assert.All(Rows(categories), r => Assert.Null(r.GetProperty("bought_with").GetProperty("item_id").GetString()));
+
+        var tooLong = await f.CallAsync("retail_basket", new { from = "2026-06-30", to = "2026-11-06" });
+        Assert.Contains("92 days", tooLong.GetRawText());
+    }
+
+    [Fact]
+    public async Task Shops_sell_more_before_independence_day_mostly_plov_goods_and_less_on_the_day()
+    {
+        Require();
+        var body = await f.CallAsync("retail_holiday_sales", new { from = "2026-08-25", to = "2026-09-05", holiday = "independence_day" });
+        var row = Assert.Single(Rows(body));
+        Assert.Equal("2026-09-01", row.GetProperty("from").GetString());
+        var parts = row.GetProperty("parts").EnumerateArray().ToDictionary(x => x.GetProperty("part").GetString()!);
+        Assert.Equal("2026-08-29", parts["before"].GetProperty("from").GetString());
+        Assert.True(parts["before"].GetProperty("change_percent").GetDecimal() > 25, body.GetRawText());
+        Assert.True(parts["holiday"].GetProperty("change_percent").GetDecimal() < 0, body.GetRawText());
+        Assert.Equal(28, row.GetProperty("ordinary_days").GetProperty("days").GetInt32());
+
+        var rush = f.Generator.Patterns.HolidayRush[RetailHolidays.IndependenceDay];
+        var items = body.GetProperty("data").GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(10, items.Count);
+        Assert.True(items.Take(5).Count(i => rush.Contains(BaseOf(Untrusted(i.GetProperty("name"))))) >= 4, body.GetRawText());
+
+        // Every holiday of the period, without the products; the minor teachers' day shows no rush.
+        var all = Rows(await f.CallAsync("retail_holiday_sales", new { from = "2026-08-01", to = "2026-11-06" }));
+        Assert.Equal(["independence_day", "teachers_day"], all.Select(r => r.GetProperty("holiday").GetString()!).ToList());
+        var none = await f.CallAsync("retail_holiday_sales", new { from = "2026-10-08", to = "2026-11-06", holiday = "navruz" });
+        Assert.Empty(Rows(none));
+        Assert.Contains("does not fall in the period", none.GetRawText());
+    }
 }
