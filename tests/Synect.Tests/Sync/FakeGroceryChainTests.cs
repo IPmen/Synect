@@ -38,6 +38,25 @@ public class FakeGroceryChainTests
     }
 
     [Fact]
+    public void The_owner_takes_the_profit_every_month_so_the_balance_stays_like_a_shop_chains()
+    {
+        var balance = FakeBankDataSource.StartBalance("000");
+        var dividends = 0;
+        foreach (var d in Days(FakeBankDataSource.HistoryStart, To))
+        {
+            if (d >= new DateOnly(2025, 1, 1)) Assert.InRange(balance, 0, 1_500_000_000_00L);
+            if (FakeGroceryChain.Dividend(d, balance) is { } dividend)
+            {
+                Assert.InRange(d.Day, 15, 17);
+                dividends++;
+                balance -= dividend.Amount;
+            }
+            balance += FakeGroceryChain.BankOperations(77, d).Sum(o => o.Dir == 1 ? o.Amount : -o.Amount);
+        }
+        Assert.True(dividends > 30);
+    }
+
+    [Fact]
     public void The_chain_earns_more_than_it_spends_and_the_holiday_rush_shows_in_the_takings()
     {
         var ops = Days(From, To).SelectMany(d => FakeGroceryChain.BankOperations(77, d)).ToList();

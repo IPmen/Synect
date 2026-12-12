@@ -238,7 +238,7 @@ public sealed class FakeBankDataSource
         var draws = Draws(s, accountIndex, currency, day, opening);
         if (s.Profile == FakeGroceryChain.Profile && accountIndex == 0)
         {
-            var planned = FakeGroceryChain.BankOperations(s.Seed, day);
+            var planned = GroceryOperations(s, day, opening);
             for (var k = 0; k < planned.Count; k++)
             {
                 var f = planned[k];
@@ -357,12 +357,16 @@ public sealed class FakeBankDataSource
     {
         var net = Draws(s, accountIndex, currency, day, opening).Sum(d => d.Dir == 1 ? d.Amount : -d.Amount);
         if (s.Profile == FakeGroceryChain.Profile && accountIndex == 0)
-            net += FakeGroceryChain.BankOperations(s.Seed, day).Sum(f => f.Dir == 1 ? f.Amount : -f.Amount);
+            net += GroceryOperations(s, day, opening).Sum(f => f.Dir == 1 ? f.Amount : -f.Amount);
         foreach (var f in s.FixedOperations)
             if (f.Day == day && f.AccountIndex == accountIndex && f.Err == 0) net += f.Dir == 1 ? f.Amount : -f.Amount;
         if (s.ExtraDays.Contains(day)) net += 1_234_00;
         return net;
     }
+
+    /// <summary>The grocery chain's operations of a day, with the payout to the owner that depends on the opening balance.</summary>
+    private static IReadOnlyList<FakeBankOperation> GroceryOperations(FakeBankScenario s, DateOnly day, long opening) =>
+        FakeGroceryChain.Dividend(day, opening) is { } d ? [.. FakeGroceryChain.BankOperations(s.Seed, day), d] : FakeGroceryChain.BankOperations(s.Seed, day);
 
     /// <summary>Opening balance of a day = closing balance of the previous day, replayed from <see cref="HistoryStart"/>.</summary>
     private static long OpeningBalance(FakeBankScenario s, int accountIndex, string currency, DateOnly day)

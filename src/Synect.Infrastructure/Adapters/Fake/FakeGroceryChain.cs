@@ -105,6 +105,25 @@ public static class FakeGroceryChain
     private static bool Weekend(DateOnly d) => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
 
     /// <summary>The weekday a payment due on <paramref name="due"/> is made: weekends move to the Monday.</summary>
+    /// <summary>What the chain keeps on the account after the monthly payout to the owner: 400 mln UZS (tiyin).</summary>
+    public const long Reserve = 400_000_000_00;
+
+    /// <summary>
+    /// The monthly payout of the profit to the owner (on the 15th, or the next weekday): everything above
+    /// <see cref="Reserve"/>, rounded down to 10 mln UZS, so that the balance stays like that of a real shop chain
+    /// instead of growing with every month of history. Depends on the opening balance of the day, so it is not cached.
+    /// </summary>
+    public static FakeBankOperation? Dividend(DateOnly day, long opening)
+    {
+        if (PayDay(new DateOnly(day.Year, day.Month, 15)) != day) return null;
+        var amount = (opening - Reserve) / 10_000_000_00 * 10_000_000_00;
+        return amount <= 0 ? null : new FakeBankOperation
+        {
+            Key = $"g{day.DayNumber}-dividend", Day = day, Dir = 2, Amount = amount, Name = "Учредитель",
+            Purpose = $"Выплата дивидендов учредителю за {Month(day.AddMonths(-1))}",
+        };
+    }
+
     private static DateOnly PayDay(DateOnly due) => due.DayOfWeek switch
     {
         DayOfWeek.Saturday => due.AddDays(2),
