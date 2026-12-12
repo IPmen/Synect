@@ -84,6 +84,39 @@ public sealed class Seeder(IServiceProvider services, TenantScopeRunner tenants,
         return (bankId, edoId);
     }
 
+    /// <summary>
+    /// The bank and Didox of the demo grocery chain (profile grocery, FakeGroceryChain) for an existing organization: a fake
+    /// Kapital Bank connection with one UZS account and a fake Didox connection, loaded for the last <paramref name="days"/>
+    /// days through the real sync services (reconciliation and attention run after each load). Again: the same data.
+    /// </summary>
+    public async Task SeedGroceryFinanceAsync(Guid tenant, int days)
+    {
+        var bankId = await EnsureConnectionAsync(tenant, AdapterKind.Bank, "Kapital Bank (демо-магазины)");
+        var edoId = await EnsureConnectionAsync(tenant, AdapterKind.Edo, "Didox (демо-магазины)");
+        var b = bank.For(bankId);
+        b.Seed = 77;
+        b.AccountCount = 1;
+        b.AccountCurrencies = ["000"];
+        b.Profile = FakeGroceryChain.Profile;
+        var e = edo.For(edoId);
+        e.Seed = 77;
+        e.PageSize = 200;
+        e.Profile = FakeGroceryChain.Profile;
+        e.BaseTime = await StoredBaseTimeAsync(tenant, edoId) ?? time.GetUtcNow().AddDays(-days);
+        await StoreScenariosAsync(tenant, bankId, b, edoId, e);
+        var sw = Stopwatch.StartNew();
+        for (var start = Today.AddDays(-days + 1); start <= Today; start = start.AddDays(31))
+        {
+            var end = start.AddDays(30) > Today ? Today : start.AddDays(30);
+            var outcome = await SyncBankAsync(tenant, bankId, start, end);
+            Console.WriteLine($"  bank {start:yyyy-MM-dd}..{end:yyyy-MM-dd}: {outcome.Result}, {outcome.RecordCount} records, {sw.Elapsed.TotalSeconds:F0}s");
+            if (outcome.Result != SyncRunResult.Succeeded) throw new InvalidOperationException(outcome.Error);
+        }
+        var edoOutcome = await SyncEdoAsync(tenant, edoId);
+        Console.WriteLine($"  Didox: {edoOutcome.Result}, {edoOutcome.RecordCount} records, {sw.Elapsed.TotalSeconds:F0}s");
+        if (edoOutcome.Result != SyncRunResult.Succeeded) throw new InvalidOperationException(edoOutcome.Error);
+    }
+
     public async Task SeedLoadAsync(int operations, int documents)
     {
         const int days = 1096; // three years

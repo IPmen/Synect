@@ -47,6 +47,9 @@ public sealed class FakeBankScenario
     /// <summary>Share of operations sent without counterparty INN (fees, cash).</summary>
     public double NoInnShare { get; set; }
 
+    /// <summary>"grocery": the operations of the demo grocery chain (<see cref="FakeGroceryChain"/>) instead of random ones, on account 0.</summary>
+    public string? Profile { get; set; }
+
     /// <summary>Explicit operations, added to the statements of their account and day.</summary>
     public List<FakeBankOperation> FixedOperations { get; } = [];
 
@@ -233,6 +236,22 @@ public sealed class FakeBankDataSource
         var content = new JsonArray();
         long debit = 0, credit = 0;
         var draws = Draws(s, accountIndex, currency, day, opening);
+        if (s.Profile == FakeGroceryChain.Profile && accountIndex == 0)
+        {
+            var planned = FakeGroceryChain.BankOperations(s.Seed, day);
+            for (var k = 0; k < planned.Count; k++)
+            {
+                var f = planned[k];
+                var op = Operation(s, account, day, accountIndex, k, f.Dir, f.Amount, random, 0);
+                var side = f.Dir == 1 ? "dt" : "ct";
+                op["inn_" + side] = f.Inn ?? "";
+                op["name_" + side] = f.Name;
+                op["acc_" + side] = f.Account ?? $"20208000{day.DayNumber % 1_000_000:D6}{k:D3}001";
+                op["purpose"] = f.Purpose ?? "";
+                content.Add(op);
+                if (f.Dir == 1) credit += f.Amount; else debit += f.Amount;
+            }
+        }
         for (var i = 0; i < draws.Count; i++)
         {
             var (dir, amount, noInn) = draws[i];
@@ -304,7 +323,7 @@ public sealed class FakeBankDataSource
     /// </summary>
     private static List<(int Dir, long Amount, bool NoInn)> Draws(FakeBankScenario s, int accountIndex, string currency, DateOnly day, long opening)
     {
-        if (s.EmptyDays.Contains(day) || s.OnlyFixedOperations) return [];
+        if (s.EmptyDays.Contains(day) || s.OnlyFixedOperations || s.Profile == FakeGroceryChain.Profile) return [];
         var r = new Random(unchecked(s.Seed * 7919 + day.DayNumber * 31 + accountIndex));
         var count = r.Next(s.MinOperationsPerDay, s.MaxOperationsPerDay + 1);
         var foreign = IsForeign(currency);
@@ -337,6 +356,8 @@ public sealed class FakeBankDataSource
     private static long DayNet(FakeBankScenario s, int accountIndex, string currency, DateOnly day, long opening)
     {
         var net = Draws(s, accountIndex, currency, day, opening).Sum(d => d.Dir == 1 ? d.Amount : -d.Amount);
+        if (s.Profile == FakeGroceryChain.Profile && accountIndex == 0)
+            net += FakeGroceryChain.BankOperations(s.Seed, day).Sum(f => f.Dir == 1 ? f.Amount : -f.Amount);
         foreach (var f in s.FixedOperations)
             if (f.Day == day && f.AccountIndex == accountIndex && f.Err == 0) net += f.Dir == 1 ? f.Amount : -f.Amount;
         if (s.ExtraDays.Contains(day)) net += 1_234_00;

@@ -15,6 +15,7 @@ using Synect.Infrastructure.Persistence;
 // every command that changes a database first prints its host and database name to stderr).
 //   seed-demo [--tenants 3]                       demo clients loaded through the real sync services and fake adapters
 //   seed-load [--operations 200000] [--documents 30000]   load-test client (about 3 years of data)
+//   seed-grocery-finance --tenant <name|id> [--days 365]   fake Kapital Bank and Didox of the demo grocery chain (suppliers, takings, rent, salaries)
 //   rebuild-totals --tenant <name|id>             full rebuild of analytics_counterparty_monthly
 //   query <name> --tenant <name|id> [--from yyyy-MM-dd --to yyyy-MM-dd --inn ... --date ... --limit ...]
 //   list-queries
@@ -148,6 +149,9 @@ try
     {
         case "seed-demo":
             await services.GetRequiredService<Seeder>().SeedDemoAsync(options.Int("tenants", 3));
+            break;
+        case "seed-grocery-finance":
+            await services.GetRequiredService<Seeder>().SeedGroceryFinanceAsync(await Tenant(), options.Int("days", 365));
             break;
         case "seed-load":
             await services.GetRequiredService<Seeder>().SeedLoadAsync(options.Int("operations", 200_000), options.Int("documents", 30_000));

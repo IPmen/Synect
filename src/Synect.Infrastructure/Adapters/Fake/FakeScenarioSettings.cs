@@ -23,6 +23,7 @@ public static class FakeScenarioSettings
         ["no_inn_share"] = s.NoInnShare,
         ["min_operations_per_day"] = s.MinOperationsPerDay,
         ["max_operations_per_day"] = s.MaxOperationsPerDay,
+        ["profile"] = s.Profile,
     };
 
     public static JsonObject Of(FakeEdoScenario s) => new()
@@ -33,6 +34,7 @@ public static class FakeScenarioSettings
         ["counterparty_pool_size"] = s.CounterpartyPoolSize,
         ["page_size"] = s.PageSize,
         ["base_time"] = s.BaseTime.ToString("O", CultureInfo.InvariantCulture),
+        ["profile"] = s.Profile,
     };
 
     public static void Apply(FakeBankScenario s, JsonElement e)
@@ -44,6 +46,7 @@ public static class FakeScenarioSettings
         if (e.TryGetProperty("no_inn_share", out v)) s.NoInnShare = v.GetDouble();
         if (e.TryGetProperty("min_operations_per_day", out v)) s.MinOperationsPerDay = v.GetInt32();
         if (e.TryGetProperty("max_operations_per_day", out v)) s.MaxOperationsPerDay = v.GetInt32();
+        if (e.TryGetProperty("profile", out v) && v.ValueKind == JsonValueKind.String) s.Profile = v.GetString();
     }
 
     public static void Apply(FakeEdoScenario s, JsonElement e)
@@ -54,6 +57,7 @@ public static class FakeScenarioSettings
         if (e.TryGetProperty("counterparty_pool_size", out v)) s.CounterpartyPoolSize = v.GetInt32();
         if (e.TryGetProperty("page_size", out v)) s.PageSize = v.GetInt32();
         if (e.TryGetProperty("base_time", out v)) s.BaseTime = DateTimeOffset.Parse(v.GetString()!, CultureInfo.InvariantCulture);
+        if (e.TryGetProperty("profile", out v) && v.ValueKind == JsonValueKind.String) s.Profile = v.GetString();
     }
 
     /// <summary>The settings stored with the connection of the adapter call, or null when it has none.</summary>

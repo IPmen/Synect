@@ -36,6 +36,7 @@ public sealed class FakeEdoScenario
 {
     internal readonly object Sync = new();
     internal List<FakeDidoxDocument>? Documents;
+    internal DateOnly? DocumentsThrough;
 
     public int Seed { get; set; } = 7;
     public int DocumentCount { get; set; } = 12;
@@ -48,6 +49,9 @@ public sealed class FakeEdoScenario
 
     /// <summary>Documents per page returned by the fake list method.</summary>
     public int PageSize { get; set; } = 5;
+
+    /// <summary>"grocery": the invoices of the demo grocery chain (<see cref="FakeGroceryChain"/>) from BaseTime to today, instead of generated ones.</summary>
+    public string? Profile { get; set; }
 
     /// <summary>Login is rejected.</summary>
     public bool AuthFailure { get; set; }
@@ -209,8 +213,19 @@ public sealed class FakeEdoDataSource(TimeProvider time)
         }
     }
 
-    private static List<FakeDidoxDocument> Seed(FakeEdoScenario s)
+    private List<FakeDidoxDocument> Seed(FakeEdoScenario s)
     {
+        if (s.Profile == FakeGroceryChain.Profile)
+        {
+            // Grows with the days: the invoices dated up to today (Tashkent), as Didox would have them.
+            var today = DateOnly.FromDateTime(time.GetUtcNow().ToOffset(Tashkent).DateTime);
+            if (s.Documents is null || s.DocumentsThrough != today)
+            {
+                s.Documents = FakeGroceryChain.Documents(s.Seed, DateOnly.FromDateTime(s.BaseTime.ToOffset(Tashkent).DateTime), today);
+                s.DocumentsThrough = today;
+            }
+            return s.Documents;
+        }
         if (s.Documents is not null) return s.Documents;
         var random = new Random(s.Seed);
         s.Documents = [];

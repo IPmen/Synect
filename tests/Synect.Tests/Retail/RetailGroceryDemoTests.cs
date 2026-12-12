@@ -4,6 +4,10 @@ using Synect.Application.Access;
 using Synect.Application.Retail;
 using Synect.Application.Retail.Demo;
 using Synect.Domain.Access;
+using Synect.Domain.Sync;
+using Synect.Infrastructure.Adapters;
+using Synect.Infrastructure.Adapters.Fake;
+using Synect.Tests.Infrastructure;
 using Synect.Domain.Retail;
 using Synect.Tests.Mcp;
 using Synect.Tests.Postgres;
@@ -36,6 +40,24 @@ public sealed class RetailGroceryDemoFixture : IAsyncLifetime
         First = await seeder.SeedAsync(Tenant, Options, refresh: false, confirmRealSources: true, _ => host.Time.Advance(TimeSpan.FromSeconds(1)), CancellationToken.None);
         Generator = new RetailDemoGenerator(Options, seeder.Yesterday());
         Key = await host.InTenantAsync(Tenant, sp => sp.GetRequiredService<ApiKeyService>().CreateAsync("grocery demo", [ApiKey.ScopeRead], CancellationToken.None));
+
+        // The bank and Didox of the chain (seed-grocery-finance), 120 days.
+        var bankId = await host.CreateConnectionAsync(Tenant, AdapterKind.Bank);
+        var edoId = await host.CreateConnectionAsync(Tenant, AdapterKind.Edo);
+        var b = host.Services.GetRequiredService<FakeBankDataSource>().For(bankId);
+        b.Seed = 77;
+        b.AccountCount = 1;
+        b.AccountCurrencies = ["000"];
+        b.Profile = FakeGroceryChain.Profile;
+        var e = host.Services.GetRequiredService<FakeEdoDataSource>().For(edoId);
+        e.Seed = 77;
+        e.PageSize = 200;
+        e.Profile = FakeGroceryChain.Profile;
+        e.BaseTime = host.Time.GetUtcNow().AddDays(-120);
+        var today = seeder.Yesterday().AddDays(1);
+        Assert.Equal(SyncRunResult.Succeeded, (await host.SyncBankAsync(Tenant, bankId, today.AddDays(-119), today)).Result);
+        Assert.Equal(SyncRunResult.Succeeded, (await host.SyncEdoAsync(Tenant, edoId)).Result);
+        await host.RunQueueAsync();
     }
 
     public async Task<JsonElement> CallAsync(string tool, object args)
@@ -191,6 +213,37 @@ public sealed class RetailGroceryDemoTests(RetailGroceryDemoFixture f) : IClassF
 
         var tooLong = await f.CallAsync("retail_basket", new { from = "2026-06-30", to = "2026-11-06" });
         Assert.Contains("92 days", tooLong.GetRawText());
+    }
+
+    private static List<JsonElement> Items(JsonElement body)
+    {
+        Assert.True(body.TryGetProperty("data", out var d), body.GetRawText());
+        return d.ValueKind == JsonValueKind.Array ? d.EnumerateArray().ToList() : d.GetProperty("rows").EnumerateArray().ToList();
+    }
+
+    [Fact]
+    public async Task The_shops_bank_and_didox_answer_cash_flow_unpaid_supplier_invoices_and_the_double_payment()
+    {
+        Require();
+        var flow = await f.CallAsync("get_cash_flow", new { from = "2026-08-01", to = "2026-10-31", granularity = "month" });
+        var months = Items(flow);
+        Assert.Equal(3, months.Count);
+        Assert.All(months, m => Assert.True(m.GetProperty("incoming").GetProperty("amount_minor").GetInt64() > m.GetProperty("outgoing").GetProperty("amount_minor").GetInt64()));
+
+        var overdue = FakeGroceryChain.OverdueSupplier;
+        var unpaid = await f.CallAsync("document_payment_status", new { kind = "unpaid", from = "2026-07-10", to = "2026-10-15", inn = overdue.Tin, limit = 100 });
+        var unpaidRows = Items(unpaid);
+        Assert.True(unpaidRows.Count >= 3, unpaid.GetRawText());
+        // Only the planted ones: every other invoice of the supplier is matched with its payment.
+        var expected = Enumerable.Range(0, 98).Select(d => new DateOnly(2026, 7, 10).AddDays(d))
+            .SelectMany(d => FakeGroceryChain.InvoicesOn(77, d)).Where(i => i.Supplier == overdue && i.Unpaid).Select(i => i.Number).ToHashSet();
+        Assert.Equal(expected.Count, unpaidRows.Count);
+
+        var paid = Items(await f.CallAsync("document_payment_status", new { kind = "paid", from = "2026-07-10", to = "2026-10-15", limit = 100 }));
+        Assert.True(paid.Count > 50);
+
+        var duplicates = await f.CallAsync("payment_issues", new { kind = "duplicates", from = "2026-07-10", to = "2026-11-07", inn = FakeGroceryChain.DoublePaidSupplier.Tin });
+        Assert.NotEmpty(Items(duplicates));
     }
 
     [Fact]
