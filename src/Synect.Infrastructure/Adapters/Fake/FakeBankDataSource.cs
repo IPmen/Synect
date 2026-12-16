@@ -50,6 +50,15 @@ public sealed class FakeBankScenario
     /// <summary>"grocery": the operations of the demo grocery chain (<see cref="FakeGroceryChain"/>) instead of random ones, on account 0.</summary>
     public string? Profile { get; set; }
 
+    /// <summary>Profile "accounting": the day its story (<see cref="FakeAccountingDemo"/>, chosen by Seed) was made for.</summary>
+    public DateOnly? Anchor { get; set; }
+
+    /// <summary>The story of the accounting demo this scenario plays, or null.</summary>
+    internal FakeAccountingDemo.Story? Story => Profile == FakeAccountingDemo.Profile && Anchor is { } anchor ? FakeAccountingDemo.Of(Seed, anchor) : null;
+
+    /// <summary>The operations come from a demo profile: no random ones.</summary>
+    internal bool HasProfile => Profile is FakeGroceryChain.Profile or FakeAccountingDemo.Profile;
+
     /// <summary>Explicit operations, added to the statements of their account and day.</summary>
     public List<FakeBankOperation> FixedOperations { get; } = [];
 
@@ -203,7 +212,7 @@ public sealed class FakeBankDataSource
                 ["aid"] = s.Seed * 100 + i,
                 ["branch"] = "00974",
                 ["account"] = AccountNumber(s.Seed, i, CurrencyOf(s, i)),
-                ["name"] = FakeNames.Client(s.Seed),
+                ["name"] = OurName(s),
                 ["val"] = CurrencyOf(s, i),
                 ["o_date"] = "2024-01-15",
                 ["l_date"] = "2026-11-06",
@@ -236,9 +245,9 @@ public sealed class FakeBankDataSource
         var content = new JsonArray();
         long debit = 0, credit = 0;
         var draws = Draws(s, accountIndex, currency, day, opening);
-        if (s.Profile == FakeGroceryChain.Profile && accountIndex == 0)
+        if (s.HasProfile && accountIndex == 0)
         {
-            var planned = GroceryOperations(s, day, opening);
+            var planned = ProfileOperations(s, day, opening);
             for (var k = 0; k < planned.Count; k++)
             {
                 var f = planned[k];
@@ -323,7 +332,7 @@ public sealed class FakeBankDataSource
     /// </summary>
     private static List<(int Dir, long Amount, bool NoInn)> Draws(FakeBankScenario s, int accountIndex, string currency, DateOnly day, long opening)
     {
-        if (s.EmptyDays.Contains(day) || s.OnlyFixedOperations || s.Profile == FakeGroceryChain.Profile) return [];
+        if (s.EmptyDays.Contains(day) || s.OnlyFixedOperations || s.HasProfile) return [];
         var r = new Random(unchecked(s.Seed * 7919 + day.DayNumber * 31 + accountIndex));
         var count = r.Next(s.MinOperationsPerDay, s.MaxOperationsPerDay + 1);
         var foreign = IsForeign(currency);
@@ -356,22 +365,25 @@ public sealed class FakeBankDataSource
     private static long DayNet(FakeBankScenario s, int accountIndex, string currency, DateOnly day, long opening)
     {
         var net = Draws(s, accountIndex, currency, day, opening).Sum(d => d.Dir == 1 ? d.Amount : -d.Amount);
-        if (s.Profile == FakeGroceryChain.Profile && accountIndex == 0)
-            net += GroceryOperations(s, day, opening).Sum(f => f.Dir == 1 ? f.Amount : -f.Amount);
+        if (s.HasProfile && accountIndex == 0)
+            net += ProfileOperations(s, day, opening).Sum(f => f.Dir == 1 ? f.Amount : -f.Amount);
         foreach (var f in s.FixedOperations)
             if (f.Day == day && f.AccountIndex == accountIndex && f.Err == 0) net += f.Dir == 1 ? f.Amount : -f.Amount;
         if (s.ExtraDays.Contains(day)) net += 1_234_00;
         return net;
     }
 
-    /// <summary>The grocery chain's operations of a day, with the payout to the owner that depends on the opening balance.</summary>
-    private static IReadOnlyList<FakeBankOperation> GroceryOperations(FakeBankScenario s, DateOnly day, long opening) =>
-        FakeGroceryChain.Dividend(day, opening) is { } d ? [.. FakeGroceryChain.BankOperations(s.Seed, day), d] : FakeGroceryChain.BankOperations(s.Seed, day);
+    private static string OurName(FakeBankScenario s) => s.Story?.Company.Name ?? FakeNames.Client(s.Seed);
+
+    /// <summary>The operations of a demo profile on a day (the grocery chain's with the payout to the owner that depends on the opening balance).</summary>
+    private static IReadOnlyList<FakeBankOperation> ProfileOperations(FakeBankScenario s, DateOnly day, long opening) =>
+        s.Story is { } story ? story.OperationsOn(day)
+        : FakeGroceryChain.Dividend(day, opening) is { } d ? [.. FakeGroceryChain.BankOperations(s.Seed, day), d] : FakeGroceryChain.BankOperations(s.Seed, day);
 
     /// <summary>Opening balance of a day = closing balance of the previous day, replayed from <see cref="HistoryStart"/>.</summary>
     private static long OpeningBalance(FakeBankScenario s, int accountIndex, string currency, DateOnly day)
     {
-        var balance = StartBalance(currency);
+        var balance = s.Story is { } story && accountIndex == 0 ? story.StartBalance : StartBalance(currency);
         for (var d = HistoryStart; d < day; d = d.AddDays(1))
             balance += DayNet(s, accountIndex, currency, d, balance);
         return balance;
@@ -387,7 +399,7 @@ public sealed class FakeBankDataSource
         var partnerAccount = $"20208000{random.Next(0, 999_999_999):D9}001";
         var partnerName = noInn ? "BANK FEE" : FakeNames.Partner(partnerInn);
         var ourInn = (200_000_000 + s.Seed).ToString();
-        var ourName = FakeNames.Client(s.Seed);
+        var ourName = OurName(s);
         var b2Id = $"{day.DayNumber}{accountIndex:D2}{i:D3}";
 
         return new JsonObject

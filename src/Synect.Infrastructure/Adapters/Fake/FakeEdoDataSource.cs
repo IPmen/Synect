@@ -53,6 +53,9 @@ public sealed class FakeEdoScenario
     /// <summary>"grocery": the invoices of the demo grocery chain (<see cref="FakeGroceryChain"/>) from BaseTime to today, instead of generated ones.</summary>
     public string? Profile { get; set; }
 
+    /// <summary>Profile "accounting": the day its story (<see cref="FakeAccountingDemo"/>, chosen by Seed) was made for.</summary>
+    public DateOnly? Anchor { get; set; }
+
     /// <summary>Login is rejected.</summary>
     public bool AuthFailure { get; set; }
 
@@ -215,13 +218,15 @@ public sealed class FakeEdoDataSource(TimeProvider time)
 
     private List<FakeDidoxDocument> Seed(FakeEdoScenario s)
     {
-        if (s.Profile == FakeGroceryChain.Profile)
+        if (s.Profile == FakeGroceryChain.Profile || (s.Profile == FakeAccountingDemo.Profile && s.Anchor is not null))
         {
             // Grows with the days: the invoices dated up to today (Tashkent), as Didox would have them.
             var today = DateOnly.FromDateTime(time.GetUtcNow().ToOffset(Tashkent).DateTime);
             if (s.Documents is null || s.DocumentsThrough != today)
             {
-                s.Documents = FakeGroceryChain.Documents(s.Seed, DateOnly.FromDateTime(s.BaseTime.ToOffset(Tashkent).DateTime), today);
+                s.Documents = s.Profile == FakeAccountingDemo.Profile
+                    ? FakeAccountingDemo.Of(s.Seed, s.Anchor!.Value).DidoxDocuments(today)
+                    : FakeGroceryChain.Documents(s.Seed, DateOnly.FromDateTime(s.BaseTime.ToOffset(Tashkent).DateTime), today);
                 s.DocumentsThrough = today;
             }
             return s.Documents;

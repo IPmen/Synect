@@ -145,6 +145,7 @@ public static class DependencyInjection
         services.AddSingleton<DidoxTokenCache>();
         services.AddSingleton<FakeBankDataSource>();
         services.AddSingleton<FakeEdoDataSource>();
+        services.AddSingleton<AccountingDemoSeeder>();
         services.AddSingleton<IBankAdapter, FakeBankAdapter>();
         // The real Kapital Bank adapter (source code "kapitalbank"): used only by connections created with that source code.
         services.AddSingleton(_ => KapitalBankHttp.CreateDefault());

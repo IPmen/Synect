@@ -16,6 +16,9 @@ using Synect.Infrastructure.Persistence;
 //   seed-demo [--tenants 3]                       demo clients loaded through the real sync services and fake adapters
 //   seed-load [--operations 200000] [--documents 30000]   load-test client (about 3 years of data)
 //   seed-grocery-finance --tenant <name|id> [--days 365]   fake Kapital Bank and Didox of the demo grocery chain (suppliers, takings, rent, salaries)
+//   seed-accounting-demo [--account "Demo ..."] [--url http://localhost:5299]   the accountant's demo (docs/accounting-demo.md): five companies with
+//                  fake bank, Didox and 1C in one account (needs a running Api); again = refresh; prints the questions with the right answers
+//   accounting-demo-script [--anchor yyyy-MM-dd] [--date yyyy-MM-dd]   only the questions and answers, without a database
 //   rebuild-totals --tenant <name|id>             full rebuild of analytics_counterparty_monthly
 //   query <name> --tenant <name|id> [--from yyyy-MM-dd --to yyyy-MM-dd --inn ... --date ... --limit ...]
 //   list-queries
@@ -125,6 +128,7 @@ builder.Services.AddSingleton<AttentionCommands>();
 builder.Services.AddSingleton<StatementCommands>();
 builder.Services.AddSingleton<AccountCommands>();
 builder.Services.AddSingleton<IngestCommands>();
+builder.Services.AddSingleton<AccountingDemoCommands>();
 builder.Services.AddSingleton<ModuleCommands>();
 builder.Services.AddSingleton<RetailCommands>();
 builder.Services.AddSingleton<RetailDemoCommands>();
@@ -153,6 +157,10 @@ try
         case "seed-grocery-finance":
             await services.GetRequiredService<Seeder>().SeedGroceryFinanceAsync(await Tenant(), options.Int("days", 365));
             break;
+        case "seed-accounting-demo":
+            return await services.GetRequiredService<AccountingDemoCommands>().SeedAsync(options);
+        case "accounting-demo-script":
+            return services.GetRequiredService<AccountingDemoCommands>().Script(options);
         case "seed-load":
             await services.GetRequiredService<Seeder>().SeedLoadAsync(options.Int("operations", 200_000), options.Int("documents", 30_000));
             break;

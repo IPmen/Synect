@@ -13,7 +13,7 @@ public static class DevConfiguration
     /// <summary>Commands that write to a database (seed, change, delete, migrate); read-only commands are not listed.</summary>
     private static readonly HashSet<string> Changing = new(StringComparer.Ordinal)
     {
-        "seed-demo", "seed-grocery-finance", "seed-load", "rebuild-totals", "rebuild-counterparty-aliases", "delete-tenant", "create-account",
+        "seed-demo", "seed-grocery-finance", "seed-accounting-demo", "seed-load", "rebuild-totals", "rebuild-counterparty-aliases", "delete-tenant", "create-account",
         "add-organization", "disable-organization", "create-account-key", "set-onboarding", "import-organizations",
         "seed-account", "create-api-key", "revoke-api-key", "reconcile", "rebuild-reconciliation", "reconcile-eval",
         "reconcile-bench", "normalize-currency", "attention", "attention-eval", "attention-bench", "create-file-connection",

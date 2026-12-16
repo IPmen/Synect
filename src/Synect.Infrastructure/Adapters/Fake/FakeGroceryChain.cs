@@ -104,7 +104,6 @@ public static class FakeGroceryChain
 
     private static bool Weekend(DateOnly d) => d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
 
-    /// <summary>The weekday a payment due on <paramref name="due"/> is made: weekends move to the Monday.</summary>
     /// <summary>What the chain keeps on the account after the monthly payout to the owner: 400 mln UZS (tiyin).</summary>
     public const long Reserve = 400_000_000_00;
 
@@ -124,6 +123,7 @@ public static class FakeGroceryChain
         };
     }
 
+    /// <summary>The weekday a payment due on <paramref name="due"/> is made: weekends move to the Monday.</summary>
     private static DateOnly PayDay(DateOnly due) => due.DayOfWeek switch
     {
         DayOfWeek.Saturday => due.AddDays(2),

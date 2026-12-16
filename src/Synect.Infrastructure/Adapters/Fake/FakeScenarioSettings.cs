@@ -24,6 +24,7 @@ public static class FakeScenarioSettings
         ["min_operations_per_day"] = s.MinOperationsPerDay,
         ["max_operations_per_day"] = s.MaxOperationsPerDay,
         ["profile"] = s.Profile,
+        ["anchor"] = s.Anchor?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
     };
 
     public static JsonObject Of(FakeEdoScenario s) => new()
@@ -35,6 +36,7 @@ public static class FakeScenarioSettings
         ["page_size"] = s.PageSize,
         ["base_time"] = s.BaseTime.ToString("O", CultureInfo.InvariantCulture),
         ["profile"] = s.Profile,
+        ["anchor"] = s.Anchor?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
     };
 
     public static void Apply(FakeBankScenario s, JsonElement e)
@@ -47,6 +49,7 @@ public static class FakeScenarioSettings
         if (e.TryGetProperty("min_operations_per_day", out v)) s.MinOperationsPerDay = v.GetInt32();
         if (e.TryGetProperty("max_operations_per_day", out v)) s.MaxOperationsPerDay = v.GetInt32();
         if (e.TryGetProperty("profile", out v) && v.ValueKind == JsonValueKind.String) s.Profile = v.GetString();
+        if (e.TryGetProperty("anchor", out v) && v.ValueKind == JsonValueKind.String) s.Anchor = DateOnly.ParseExact(v.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     public static void Apply(FakeEdoScenario s, JsonElement e)
@@ -58,6 +61,7 @@ public static class FakeScenarioSettings
         if (e.TryGetProperty("page_size", out v)) s.PageSize = v.GetInt32();
         if (e.TryGetProperty("base_time", out v)) s.BaseTime = DateTimeOffset.Parse(v.GetString()!, CultureInfo.InvariantCulture);
         if (e.TryGetProperty("profile", out v) && v.ValueKind == JsonValueKind.String) s.Profile = v.GetString();
+        if (e.TryGetProperty("anchor", out v) && v.ValueKind == JsonValueKind.String) s.Anchor = DateOnly.ParseExact(v.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     /// <summary>The settings stored with the connection of the adapter call, or null when it has none.</summary>
