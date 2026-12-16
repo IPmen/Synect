@@ -156,7 +156,7 @@ public sealed class BankSyncService(
                 var now = time.GetUtcNow();
                 if (explicitRange is null && rangeFrom is { } f && rangeTo is { } t) run.SetRange(f, t);
                 // Monthly totals and reconciliation of exactly what this load touched, atomically with success.
-                await writer.CompleteAsync(connection, token);
+                await writer.CompleteAsync(connection, recoverFailedRuns: true, token);
                 run.Succeed(now, allDaysClosed, records);
                 connection.MarkSyncSucceeded(now);
                 await db.SaveChangesAsync(token);

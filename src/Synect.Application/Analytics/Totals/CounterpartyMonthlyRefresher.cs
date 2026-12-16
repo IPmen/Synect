@@ -37,12 +37,13 @@ public sealed class AnalyticsChangeSet
 /// upserts them (rows of other months are not touched). Idempotent: running it twice changes nothing.
 /// Uses LINQ so that it runs on PostgreSQL and on the SQLite test database alike.
 /// </summary>
-public sealed class CounterpartyMonthlyRefresher(ISynectDbContext db, IOptions<AnalyticsOptions> options, TimeProvider time)
+public sealed class CounterpartyMonthlyRefresher(ISynectDbContext db, ITenantContext tenant, IOptions<AnalyticsOptions> options, TimeProvider time)
 {
     /// <summary>Recomputes the given keys. Call inside a tenant transaction. Returns the number of rows changed.</summary>
     public async Task<int> RefreshAsync(IReadOnlyCollection<CounterpartyMonthKey> keys, CancellationToken ct)
     {
         if (keys.Count == 0) return 0;
+        await LockTenantAsync(ct);
         var changed = 0;
         // Bounded batches keep the IN lists and the month range reasonable.
         foreach (var batch in keys.OrderBy(k => k.Month).ThenBy(k => k.Inn).Chunk(2000))
@@ -54,6 +55,7 @@ public sealed class CounterpartyMonthlyRefresher(ISynectDbContext db, IOptions<A
     /// <summary>Recomputes every key that exists in the source tables (initial fill, repair).</summary>
     public async Task<int> RebuildAllAsync(CancellationToken ct)
     {
+        await LockTenantAsync(ct);
         var bankKeys = await db.BankTransactions.WithoutErrors()
             .Select(t => new { Inn = t.CounterpartyInn ?? "", t.PostingDate.Year, t.PostingDate.Month })
             .Distinct().ToListAsync(ct);
@@ -67,6 +69,18 @@ public sealed class CounterpartyMonthlyRefresher(ISynectDbContext db, IOptions<A
             .Select(k => CounterpartyMonthKey.Of(k.Inn, new DateOnly(k.Year, k.Month, 1)))
             .ToHashSet();
         return await RefreshAsync(keys, ct);
+    }
+
+    /// <summary>
+    /// Until the end of the transaction only one load of the tenant calculates totals (no-op outside PostgreSQL). One row
+    /// holds both bank and Didox values: without the lock two loads that end together insert the same row, or the later one
+    /// overwrites the totals with what it read before the other's data was committed.
+    /// </summary>
+    private async Task LockTenantAsync(CancellationToken ct)
+    {
+        if (db.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL") return;
+        var key = "synect.monthly_totals:" + (tenant.TenantId ?? throw new InvalidOperationException("Tenant context is not set.")).ToString("N");
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
     }
 
     private async Task<int> RefreshBatchAsync(IReadOnlyCollection<CounterpartyMonthKey> keys, CancellationToken ct)

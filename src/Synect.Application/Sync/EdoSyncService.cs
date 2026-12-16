@@ -38,11 +38,9 @@ public sealed class EdoSyncService(
     ICredentialProvider credentials,
     AdapterCallPolicy policy,
     AnalyticsChangeSet changes,
-    CounterpartyMonthlyRefresher monthly,
-    ReconciliationService reconciliation,
+    LoadCompletion completion,
     AliasVolumeMonitor aliasMonitor,
     AttentionTrigger attention,
-    IOptions<ReconciliationOptions> reconciliationOptions,
     TimeProvider time,
     IOptions<EdoSyncOptions> options,
     IOptions<CircuitBreakerOptions> breakerOptions,
@@ -110,11 +108,8 @@ public sealed class EdoSyncService(
             await db.InTransactionAsync(async token =>
             {
                 var now = time.GetUtcNow();
-                await monthly.RefreshAsync(changes.Keys, token);
-                // Reconciliation of exactly the INNs whose documents changed (whole history of each), atomically too.
-                if (reconciliationOptions.Value.RunAfterLoad)
-                    await reconciliation.ReconcileAsync(ReconciliationScope.ForInns(changes.Keys.Select(k => k.Inn)), token);
-                changes.Clear();
+                // Monthly totals and reconciliation of exactly what this load touched, atomically with success.
+                await completion.CompleteAsync(connection, recoverFailedRuns: true, token);
                 await aliasMonitor.CheckAsync(db, connection.TenantId, token);
                 run.Succeed(now, complete, records);
                 connection.MarkSyncSucceeded(now);

@@ -90,6 +90,7 @@ public static class DependencyInjection
         services.AddOptions<AnalyticsOptions>();
         services.AddScoped<AnalyticsChangeSet>();
         services.AddScoped<CounterpartyMonthlyRefresher>();
+        services.AddScoped<LoadCompletion>();
         services.AddSingleton<AliasVolumeMonitor>();
 
         // Reconciliation of payments with documents (reads and writes only Synect's own tables).

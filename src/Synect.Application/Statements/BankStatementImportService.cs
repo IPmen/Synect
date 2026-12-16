@@ -268,7 +268,7 @@ public sealed class BankStatementImportService(
                     await db.SaveChangesAsync(token);
 
                 // Monthly totals and reconciliation of exactly what this file touched, atomically with the import.
-                await writer.CompleteAsync(tracked, token);
+                await writer.CompleteAsync(tracked, recoverFailedRuns: false, token);
                 r.Succeed(time.GetUtcNow(), isComplete: true, total);
                 tracked.MarkSyncSucceeded(time.GetUtcNow());
                 using (profile.Measure("save_changes"))

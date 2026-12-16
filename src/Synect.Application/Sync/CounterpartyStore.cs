@@ -10,7 +10,10 @@ public sealed record NameSighting(string? Inn, string? Name, CounterpartyNameSou
 /// <summary>Maintains the tenant's counterparty directory keyed by INN and every spelling of each name (counterparty_aliases).</summary>
 public sealed class CounterpartyStore(ISynectDbContext db)
 {
-    /// <summary>Adds unknown counterparties and fills missing names. Does not call SaveChanges.</summary>
+    /// <summary>
+    /// Adds unknown counterparties and fills missing names. Does not call SaveChanges. On PostgreSQL the unknown ones are
+    /// written by one INSERT ... ON CONFLICT: the bank and Didox of a tenant loaded at once meet the same new counterparty.
+    /// </summary>
     public async Task UpsertAsync(
         Guid tenantId, IEnumerable<(string? Inn, string? Name)> items, DateTimeOffset now, CancellationToken ct)
     {
@@ -25,7 +28,10 @@ public sealed class CounterpartyStore(ISynectDbContext db)
             .Where(c => inns.Contains(c.Inn))
             .ToDictionaryAsync(c => c.Inn, ct);
 
-        foreach (var (inn, name) in byInn)
+        var bulk = db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL";
+        // Sorted, so that two loads take the same new INNs in the same order and cannot deadlock.
+        var added = new List<(string Inn, string? Name)>();
+        foreach (var (inn, name) in byInn.OrderBy(x => x.Key, StringComparer.Ordinal))
         {
             if (existing.TryGetValue(inn, out var counterparty))
             {
@@ -34,6 +40,11 @@ public sealed class CounterpartyStore(ISynectDbContext db)
                     counterparty.Name = name;
                     counterparty.UpdatedAt = now;
                 }
+                continue;
+            }
+            if (bulk)
+            {
+                added.Add((inn, name));
                 continue;
             }
 
@@ -46,6 +57,20 @@ public sealed class CounterpartyStore(ISynectDbContext db)
                 UpdatedAt = now,
             });
         }
+        if (added.Count == 0) return;
+
+        var ids = added.Select(_ => Guid.CreateVersion7()).ToArray();
+        var newInns = added.Select(a => a.Inn).ToArray();
+        var names = added.Select(a => a.Name).ToArray();
+        var at = now.ToUniversalTime();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO counterparties (id, tenant_id, inn, name, created_at, updated_at)
+            SELECT u.id, {tenantId}, u.inn, u.name, {at}, {at}
+            FROM unnest({ids}, {newInns}, {names}) WITH ORDINALITY AS u(id, inn, name, n)
+            ORDER BY u.n
+            ON CONFLICT (tenant_id, inn) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at
+                WHERE btrim(coalesce(counterparties.name, '')) = '' AND excluded.name IS NOT NULL
+            """, ct);
     }
 
     /// <summary>

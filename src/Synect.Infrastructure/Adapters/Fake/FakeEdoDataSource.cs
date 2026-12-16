@@ -89,6 +89,9 @@ public sealed class FakeEdoScenario
     /// <summary>The next N data calls fail with HTTP 503.</summary>
     public int TransientFailures;
 
+    /// <summary>Pages after this one always fail with HTTP 503: the load stops there with the earlier pages already stored.</summary>
+    public int? LastGoodPage { get; set; }
+
     /// <summary>Number of login calls (token requests).</summary>
     public int LoginCount;
 
@@ -187,6 +190,7 @@ public sealed class FakeEdoDataSource(TimeProvider time)
     public string ListJson(Guid connectionId, EdoDocumentOwner owner, DateTimeOffset? updatedSince, int page, int pageSize)
     {
         var s = For(connectionId);
+        if (page > s.LastGoodPage) throw new AdapterTransientException("HTTP 503 Service Unavailable (fake Didox).");
         List<FakeDidoxDocument> matching;
         lock (s.Sync)
         {

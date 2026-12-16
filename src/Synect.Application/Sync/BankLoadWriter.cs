@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 using Synect.Application.Abstractions;
 using Synect.Application.Adapters;
 using Synect.Application.Analytics.Totals;
-using Synect.Application.Reconciliation;
 using Synect.Domain.Banking;
 using Synect.Domain.Counterparties;
 using Synect.Domain.Sync;
@@ -28,10 +27,8 @@ public sealed class BankLoadWriter(
     RawObjectStore rawStore,
     CounterpartyStore counterparties,
     AnalyticsChangeSet changes,
-    CounterpartyMonthlyRefresher monthly,
-    ReconciliationService reconciliation,
+    LoadCompletion completion,
     AliasVolumeMonitor aliasMonitor,
-    IOptions<ReconciliationOptions> reconciliationOptions,
     IOptions<BankSyncOptions> bankOptions,
     LoadProfile profile,
     TimeProvider time)
@@ -368,16 +365,10 @@ public sealed class BankLoadWriter(
     /// the load touched, the reconciliation of exactly the INNs whose operations changed (whole history of each), and the
     /// name spelling volume check.
     /// </summary>
-    public async Task CompleteAsync(Connection connection, CancellationToken ct)
+    /// <param name="recoverFailedRuns">See <see cref="LoadCompletion"/>: true for a load that commits day by day.</param>
+    public async Task CompleteAsync(Connection connection, bool recoverFailedRuns, CancellationToken ct)
     {
-        using (profile.Measure("monthly_totals"))
-            await monthly.RefreshAsync(changes.Keys, ct);
-        if (reconciliationOptions.Value.RunAfterLoad)
-        {
-            using (profile.Measure("reconciliation"))
-                await reconciliation.ReconcileAsync(ReconciliationScope.ForInns(changes.Keys.Select(k => k.Inn)), ct);
-        }
-        changes.Clear();
+        await completion.CompleteAsync(connection, recoverFailedRuns, ct);
         using (profile.Measure("alias_volume_check"))
             await aliasMonitor.CheckAsync(db, connection.TenantId, ct);
     }

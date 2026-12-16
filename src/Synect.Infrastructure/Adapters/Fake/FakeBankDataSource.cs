@@ -133,6 +133,9 @@ public sealed class FakeBankScenario
     /// <summary>Days whose response repeats every operation twice.</summary>
     public HashSet<DateOnly> DuplicateDays { get; } = [];
 
+    /// <summary>Days whose request always fails with HTTP 503: the load stops there with the earlier days already stored.</summary>
+    public HashSet<DateOnly> FailingDays { get; } = [];
+
     /// <summary>Days with one extra operation rejected by the bank (err != 0, not in the day totals).</summary>
     public HashSet<DateOnly> ErroneousDays { get; } = [];
 
@@ -234,6 +237,7 @@ public sealed class FakeBankDataSource
     {
         var s = For(connectionId);
         if (await GateAsync(s, sid, ct) is { } error) return error;
+        if (s.FailingDays.Contains(day)) throw new AdapterTransientException("HTTP 503 Service Unavailable (fake bank).");
 
         var accountIndex = int.Parse(account.Substring(11, 6)) - 1;
         var currency = account.Substring(5, 3);
